@@ -1,34 +1,46 @@
 # Rota da Cerveja
 
-[Abrir o protótipo](https://brenoverdi.github.io/rota-da-cerveja/) · [Ver publicações](https://github.com/brenoverdi/rota-da-cerveja/actions/workflows/pages.yml)
+A Rota da Cerveja reúne ofertas de lojas especializadas e permite comparar preços e disponibilidade por rótulo e edição. O frontend usa Vue e Vite. A API usa Express, Prisma e PostgreSQL.
 
-## Resumo executivo
+## Rodar localmente
 
-O Rota da Cerveja ajuda adultos a comparar cervejas artesanais pelo preço da embalagem, pelo volume e pelo custo com frete. Esta versão interativa usa seis rótulos de demonstração e dados simulados. A confirmação de idade é autodeclarada.
+1. Com Node.js 24 e PostgreSQL, instale os pacotes da API e do frontend.
 
-## Como explorar
+   ```sh
+   npm ci --prefix apps/api
+   npm ci --prefix apps/web
+   ```
 
-1. Confirme a maioridade para acessar o catálogo. Busque um estilo ou cervejaria e aplique filtros.
-2. Abra um rótulo, compare ofertas e consulte o histórico de preços.
-3. Salve favoritos, configure um alerta e simule os totais da cesta.
-4. Use **Todas as telas** para explorar as demais jornadas, incluindo preferências, curadoria e gestão de ofertas. O seletor de estados serve para simular carregamento e falhas.
+2. Crie `apps/api/.env` e configure `DATABASE_URL` e `DIRECT_URL` para o banco local. Configure também valores independentes e aleatórios de pelo menos 32 caracteres para `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` e `ROTA_QUOTA_SECRET`.
 
-Os preços e estoques são ilustrativos. A demonstração não realiza compras, cobra assinaturas nem envia notificações externas. Use dados fictícios nos formulários.
+3. Gere o cliente Prisma e aplique as migrations no banco local.
 
-## Arquitetura
+   ```sh
+   npm --prefix apps/api run prisma:generate
+   cd apps/api
+   npx prisma migrate deploy
+   cd ../..
+   ```
 
-O [index.html](index.html) reúne HTML, estilos, imagens incorporadas, dados e JavaScript. As rotas usam fragmentos de URL, como [#catalogo](https://brenoverdi.github.io/rota-da-cerveja/#catalogo). O navegador guarda o estado na chave `rota-prototipo-v1` do localStorage. Para reiniciar a experiência, remova somente essa chave no navegador. Não há servidor de aplicação, sincronização de conta ou integração com lojistas.
+4. Inicie os processos em terminais separados.
 
-## Execução e validação
+   ```sh
+   npm run dev:api
+   npm run dev:web
+   ```
 
-Abra index.html diretamente ou execute `python -m http.server 18761 --bind 127.0.0.1` na raiz e acesse http://127.0.0.1:18761/. Não é preciso instalar pacotes ou fornecer credenciais.
+Abra `/catalogo` na URL exibida pelo Vite. A API usa a porta 3001 por padrão. O frontend usa o proxy local de `/api` ou o endereço definido em `VITE_API_BASE`.
 
-Com Node.js, execute `node tests/check.mjs`. O [teste](tests/check.mjs) confere a sintaxe dos scripts, os identificadores de navegação, a presença da barreira etária, a indicação de simulação e a ausência dos links internos do portfólio. Para validar a experiência, teste a recusa de acesso, a entrada, a busca e a navegação em tela estreita e larga.
+Para carregar o catálogo, execute `npm run catalog:refresh` com as fontes configuradas para o ambiente. O processo gera o snapshot consumido pela API. A rotina de notas usa os vínculos confirmados por edição. Configure `ROTA_CATALOG_RATINGS_PATH` para usar um arquivo de notas revisadas mantido fora do repositório.
 
-## Publicação automática
+O backoffice usa `/backoffice`. Configure `ROTA_ADMIN_EMAILS` e acesse com conta verificada e segundo fator. Configure o provedor de e-mail para cadastro e recuperação de acesso. Para testar cobrança, configure o sandbox do Stripe, o preço recorrente e o segredo do webhook na API.
 
-O [fluxo do GitHub Actions](.github/workflows/pages.yml) roda a cada envio à branch main. O primeiro job valida o protótipo e empacota apenas index.html. O segundo recebe permissão de publicação e envia o artefato ao GitHub Pages. Se a validação falhar, a versão anterior continua disponível.
+## Verificar
 
-Para republicar, abra **Actions → Validar e publicar Rota da Cerveja → Run workflow** e selecione main. Acompanhe os jobs validate e publish. Para voltar a uma versão anterior, reverta a alteração em main e confira a nova publicação.
+```sh
+npm run build
+npm run test:api
+node --test apps/web/tests/*.test.mjs
+```
 
-O site fica acessível com o computador do desenvolvedor desligado. Os dados mudam quando uma nova versão do catálogo é publicada. Uma coleta periódica de preços dependerá de fontes de ofertas reais.
+O GitHub Pages serve o protótipo estático da raiz. A aplicação completa roda com o frontend em `apps/web`, a API em `apps/api` e um PostgreSQL. Os arquivos de ambiente, snapshots de coleta e notas operacionais ficam no ambiente de execução.

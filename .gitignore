@@ -1,0 +1,37 @@
+# Dependencies and build artifacts
+node_modules/
+**/node_modules/
+**/dist/
+**/coverage/
+**/.vite/
+
+# Secrets and local environment files
+.env*
+**/.env*
+.npmrc
+**/.npmrc
+*.pem
+*.key
+*secret*
+*credential*
+
+# Local/runtime state
+/apps/web/src/data/catalog-public.snapshot.json
+/apps/web/src/data/catalog-public.snapshot.json.*.tmp
+/apps/web/src/data/catalog-retail-offers.snapshot.json
+/apps/web/src/data/catalog-retail-offers.snapshot.json.*.tmp
+/apps/web/src/data/catalog-retail-offers.snapshot.json.lock
+/apps/web/dev/catalog-untappd.local.json
+/apps/web/src/data/catalog-untappd-discovered.local.json*
+**/.vercel/
+**/uploads/
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+*.log
+npm-debug.log*
+Thumbs.db
+.DS_Store
+*.runs.jsonl
+catalog-nightly.local.log
+/apps/web/src/data/catalog-retail-metadata.local.json

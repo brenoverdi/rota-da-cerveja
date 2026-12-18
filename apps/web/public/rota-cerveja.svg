@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">
+  <title>Cerveja sem foto disponível</title>
+  <defs>
+    <linearGradient id="glass" x2="1" y2="0">
+      <stop stop-color="#11372e"/><stop offset=".35" stop-color="#2c5c49"/><stop offset=".85" stop-color="#153b31"/><stop offset="1" stop-color="#0e3029"/>
+    </linearGradient>
+  </defs>
+  <circle cx="160" cy="159" r="127" fill="#e2e8d8"/>
+  <circle cx="160" cy="159" r="117" stroke="#fffaf0" stroke-width="2"/>
+  <ellipse cx="160" cy="275" rx="66" ry="6" fill="#143a30" opacity=".14"/>
+  <path d="M142 54h36l4 60c1 23 25 22 25 51v94q0 15-15 15h-64q-15 0-15-15v-94c0-29 24-28 25-51z" fill="url(#glass)"/>
+  <rect x="138" y="46" width="44" height="13" rx="4" fill="#d2a24b"/>
+  <path d="M142 81h36m-37 18h38" stroke="#f0ca7a" stroke-width="3"/>
+  <path d="M113 167q47 7 94 0v75q-47 7-94 0z" fill="#fffae9"/>
+  <g stroke="#1b473a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M160 184c-6 10-21 11-21 25q0 13 21 21 21-8 21-21c0-14-15-15-21-25z"/>
+    <path d="M142 200q12 1 18 10 6-9 18-10m-38 12q14 1 20 11 6-10 20-11m-20-18v15"/>
+  </g>
+</svg>
