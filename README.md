@@ -44,3 +44,5 @@ node --test apps/web/tests/*.test.mjs
 ```
 
 O GitHub Pages serve o protótipo estático da raiz. A aplicação completa roda com o frontend em `apps/web`, a API em `apps/api` e um PostgreSQL. Os arquivos de ambiente, snapshots de coleta e notas operacionais ficam no ambiente de execução.
+
+Para hospedar a aplicação completa, siga o [guia Docker Compose para Oracle ARM64](deploy/README.md).

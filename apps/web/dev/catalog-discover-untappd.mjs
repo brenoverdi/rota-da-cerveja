@@ -442,7 +442,9 @@ export async function discoverWithFallback(batch, direct, search) {
       missing.push({ index, candidate: lookup })
     }
   }
-  if (missing.length) {
+  if (missing.length && !search) {
+    for (const { index } of missing) results[index] = { reason: 'unreported', via: 'html' }
+  } else if (missing.length) {
     const values = await verifyDiscoveredBatch(search, missing.map(x => x.candidate))
       .catch(() => missing.map(() => ({ reason: 'searchFailed' })))
     missing.forEach(({ index }, i) => { results[index] = { ...values[i], via: 'llm' } })
@@ -469,11 +471,11 @@ export async function checkKnownBatch(matches, direct, search) {
   }
   if (pending.length) {
     // One model session for several IDs. Each ID still needs its own confirmed page and evidence.
-    const response = await search(pending).catch(() => undefined)
+    const response = await search?.(pending).catch(() => undefined)
     for (const match of pending) {
       const rating = response && knownRating(match, response)
       results.set(match.beerId, rating ? { rating, via: 'llm' }
-        : { reason: response ? 'unverified' : 'searchFailed' })
+        : { reason: response || !search ? 'unverified' : 'searchFailed' })
     }
   }
   return matches.map(match => results.get(match.beerId))
@@ -548,7 +550,7 @@ async function enrichCatalogMetadata(state, limit, settings, now, schedule) {
   const { stdout } = await task
   const { observations, candidates, outcomes } = JSON.parse(stdout)
   const unresolved = candidates.filter(candidate => !observations[candidate.source]).slice(0, 4)
-  const proposed = await (unresolved.length ? schedule(() => createCodexMetadataDiscovery(settings)(unresolved)) : Promise.resolve([]))
+  const proposed = await (settings && unresolved.length ? schedule(() => createCodexMetadataDiscovery(settings)(unresolved)) : Promise.resolve([]))
     .catch(() => [])
   return { observations, candidates, outcomes, proposed, now }
 }
@@ -618,7 +620,10 @@ async function runCycle(settings, limit, reuseOnly, audit) {
     completedMetadata = undefined
     await applyCatalogMetadata(state, result)
   }
-  const manual = JSON.parse(await readFile(reviewsFile, 'utf8'))
+  const manual = await readFile(reviewsFile, 'utf8').then(JSON.parse).catch(issue => {
+    if (issue.code === 'ENOENT' && process.env.ROTA_CATALOG_RATINGS_PATH) return {}
+    throw issue
+  })
   let rows = await census()
   const draftFile = process.argv.find(arg => arg.startsWith('--draft-file='))?.slice('--draft-file='.length)
   if (draftFile && !audit && !reuseOnly && process.argv.includes('--public')) {
@@ -645,7 +650,8 @@ async function runCycle(settings, limit, reuseOnly, audit) {
   if (reused.length) await saveState(state)
   if (!reuseOnly) {
     const browser = createPlaywrightLookup({
-      onUnavailable: reason => console.warn('Playwright indisponível nesta rodada (' + reason + '). Usando o LLM.'),
+      onUnavailable: reason => console.warn('Playwright indisponível nesta rodada (' + reason + ').' +
+        (settings ? ' Consultando o fallback configurado.' : ' As fichas sem evidência continuarão pendentes.')),
     })
     const direct = createHtmlLookup({
       allowed: true, gapMs: 0, request: browser.request,
@@ -653,10 +659,10 @@ async function runCycle(settings, limit, reuseOnly, audit) {
         { ...row, candidateId: candidate.candidateId }, new Set([row.beerId]))),
     })
     try {
-      const findRatings = createCodexRatingDiscovery(settings)
-      const refreshRating = createCodexRatingSearch(settings)
-      const discovery = items => schedule(() => findRatings(items))
-      const lookup = items => schedule(() => refreshRating(items))
+      const findRatings = settings && createCodexRatingDiscovery(settings)
+      const refreshRating = settings && createCodexRatingSearch(settings)
+      const discovery = findRatings && (items => schedule(() => findRatings(items)))
+      const lookup = refreshRating && (items => schedule(() => refreshRating(items)))
       const queued = groups.slice(0, limit)
       const known = refresh.slice(0, limit)
       const deadline = start + 45 * 60_000
@@ -745,7 +751,7 @@ async function runCycle(settings, limit, reuseOnly, audit) {
 
 async function runLocked(settings, limit, reuseOnly, audit) {
   if (audit) return runCycle(settings, limit, false, true)
-  const lock = output + '.lock'
+  const lock = process.env.ROTA_CATALOG_LOCK_PATH || output + '.lock'
   const handle = await open(lock, 'wx').catch(async error => {
     if (error.code !== 'EEXIST') throw error
     const owner = Number(await readFile(lock, 'utf8'))
@@ -771,8 +777,10 @@ async function runLocked(settings, limit, reuseOnly, audit) {
 async function main() {
   const audit = process.argv.includes('--audit')
   const reuseOnly = process.argv.includes('--reuse-only')
-  const settings = audit || reuseOnly ? {} : JSON.parse((await readFile(local, 'utf8')).replace(/^\uFEFF/, ''))
-  if (!audit && !reuseOnly && !settings.enabled) throw new Error('Consulta local desativada.')
+  const browserOnly = process.argv.includes('--browser-only')
+  const settings = audit || reuseOnly || browserOnly
+    ? undefined : JSON.parse((await readFile(local, 'utf8')).replace(/^\uFEFF/, ''))
+  if (settings && !settings.enabled) throw new Error('Consulta local desativada.')
   const maximum = process.argv.find(arg => arg.startsWith('--discovery-limit='))?.split('=')[1]
   const limit = Number(maximum ?? 216)
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Limite inválido.')

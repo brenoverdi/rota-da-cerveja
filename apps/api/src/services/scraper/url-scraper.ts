@@ -31,11 +31,14 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
   
   let browser: Awaited<ReturnType<typeof puppeteer.launch | typeof puppeteerCore.launch>> | undefined;
   try {
+    const executablePath = process.env.ROTA_CHROMIUM_EXECUTABLE;
     const isLocal = process.env.NODE_ENV !== 'production' && !process.env.VERCEL && !process.env.AWS_REGION;
     
-    if (isLocal) {
-      console.log(`[${timestamp}] [URLScraper] Launching Local Puppeteer`);
+    if (executablePath || isLocal) {
+      // On a VPS use the browser installed for the host architecture.
+      console.log(`[${timestamp}] [URLScraper] Launching installed Chromium`);
       browser = await puppeteer.launch({
+        executablePath,
         headless: true,
         args: [
           '--no-sandbox',

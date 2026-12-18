@@ -55,6 +55,13 @@ test('fallback only accepts an opened individual page with matching evidence and
   assert.equal((await checkKnown({ ...known, abv: 6.1 }, miss, async () => answer)).rating, undefined)
 })
 
+test('browser-only mode accepts exact evidence and leaves unresolved editions pending', async () => {
+  const [picked, rejected] = await discoverWithFallback([candidate, { ...candidate, abv: 5.9 }], async () => page)
+  assert.equal(picked.rating.beerId, 123)
+  assert.deepEqual(rejected, { reason: 'unreported', via: 'html' })
+  assert.deepEqual(await checkKnown(known, async () => undefined), { reason: 'unverified' })
+})
+
 test('census has no 180 item ceiling, includes incomplete offers and deduplicates known IDs', () => {
   const rows = Array.from({ length: 1600 }, (_, i) => ({ beer: 'IPA ' + i, brewery: null,
     evidence: [{ ...offer, id: String(i), url: String(i), imageUrl: undefined }] }))

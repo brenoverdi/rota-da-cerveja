@@ -81,7 +81,7 @@ async function acquireLock(lease: string) {
 
 async function saveStore(current: Awaited<ReturnType<typeof collectPublicCatalog>>) {
   const temporary = output + '.' + process.pid + '.tmp';
-  const lease = output + '.lock';
+  const lease = process.env.ROTA_CATALOG_LOCK_PATH || output + '.lock';
   const lock = await acquireLock(lease);
   try {
     const previous = await readPrevious();
