@@ -1,0 +1,172 @@
+x-db:
+  &db
+  DATABASE_URL: postgresql://rota:${ROTA_DB_PASSWORD:?Configure ROTA_DB_PASSWORD}@postgres:5432/rota
+  DIRECT_URL: postgresql://rota:${ROTA_DB_PASSWORD:?Configure ROTA_DB_PASSWORD}@postgres:5432/rota
+
+x-catalog:
+  &catalog
+  ROTA_CATALOG_SNAPSHOT_PATH: /var/lib/rota/catalog/stock.json
+  ROTA_CATALOG_RATINGS_PATH: /var/lib/rota/catalog/ratings-reviewed.json
+  ROTA_CATALOG_DISCOVERED_RATINGS_PATH: /var/lib/rota/catalog/ratings-discovered.json
+  ROTA_CATALOG_REVIEWED_METADATA_PATH: /var/lib/rota/catalog/metadata-reviewed.json
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-collector: &collector
+  image: ${COMPOSE_PROJECT_NAME:-rota}-collector:local
+  platform: ${ROTA_PLATFORM:-linux/arm64}
+  build:
+    context: .
+    target: collector
+  profiles: [coleta]
+  init: true
+  restart: unless-stopped
+  logging: *logging
+  volumes:
+    - catalog:/var/lib/rota/catalog
+  # A writer lock is valid only while this container and its PID namespace exist.
+  tmpfs:
+    - /run/rota:uid=1000,gid=1000,mode=0700
+
+services:
+  postgres:
+    image: postgres:17.9-bookworm
+    platform: ${ROTA_PLATFORM:-linux/arm64}
+    environment:
+      POSTGRES_DB: rota
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Configure POSTGRES_ADMIN_PASSWORD}
+      ROTA_DB_PASSWORD: ${ROTA_DB_PASSWORD:?Configure ROTA_DB_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-rota.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rota"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    platform: ${ROTA_PLATFORM:-linux/arm64}
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-rota}-api:local
+    platform: ${ROTA_PLATFORM:-linux/arm64}
+    environment: *db
+    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+    logging: *logging
+
+  api:
+    image: ${COMPOSE_PROJECT_NAME:-rota}-api:local
+    platform: ${ROTA_PLATFORM:-linux/arm64}
+    build:
+      context: .
+      target: api
+    environment:
+      <<: [*db, *catalog]
+      ROTA_CATALOG_REDIS_URL: redis://redis:6379
+      ROTA_PUBLIC_URL: ${ROTA_PUBLIC_URL:-}
+      FRONTEND_URL: ${ROTA_FRONTEND_ORIGIN:-http://localhost:8080}
+      ROTA_TRUST_PROXY: uniquelocal
+      ROTA_QUOTA_SECRET: ${ROTA_QUOTA_SECRET:?Configure ROTA_QUOTA_SECRET}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Configure JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Configure JWT_REFRESH_SECRET}
+      ROTA_ADMIN_EMAILS: ${ROTA_ADMIN_EMAILS:-}
+      ROTA_BACKOFFICE_MFA_KEY: ${ROTA_BACKOFFICE_MFA_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ROTA_STRIPE_SECRET_KEY: ${ROTA_STRIPE_SECRET_KEY:-}
+      ROTA_STRIPE_PRICE_ID: ${ROTA_STRIPE_PRICE_ID:-}
+      ROTA_STRIPE_WEBHOOK_SECRET: ${ROTA_STRIPE_WEBHOOK_SECRET:-}
+      ROTA_STRIPE_RETURN_URL: ${ROTA_STRIPE_RETURN_URL:-}
+    volumes:
+      - catalog:/var/lib/rota/catalog:ro
+    networks: [default, data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"]
+      interval: 15s
+      timeout: 30s
+      start_period: 30s
+      retries: 8
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: ${COMPOSE_PROJECT_NAME:-rota}-web:local
+    platform: ${ROTA_PLATFORM:-linux/arm64}
+    build:
+      context: .
+      target: web
+    environment:
+      ROTA_SITE_ADDRESS: ${ROTA_SITE_ADDRESS:-:80}
+    ports:
+      - "${ROTA_HTTP_BIND:-127.0.0.1}:${ROTA_HTTP_PORT:-8080}:80"
+      - "${ROTA_HTTP_BIND:-127.0.0.1}:${ROTA_HTTPS_PORT:-8443}:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    logging: *logging
+
+  stock:
+    <<: *collector
+    environment:
+      <<: *catalog
+      ROTA_CATALOG_LOCK_PATH: /run/rota/stock.lock
+    command: ["node", "apps/api/node_modules/tsx/dist/cli.mjs", "apps/api/src/scripts/refresh-catalog.ts", "--nightly", "--stock-only"]
+
+  ratings:
+    <<: *collector
+    environment:
+      <<: [*db, *catalog]
+      ROTA_CATALOG_LOCK_PATH: /run/rota/ratings.lock
+    command: ["node", "apps/web/dev/catalog-discover-untappd.mjs", "--public", "--watch", "--browser-only", "--metadata-limit=36"]
+    networks: [default, data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  catalog:
+  caddy-data:
+  caddy-config:

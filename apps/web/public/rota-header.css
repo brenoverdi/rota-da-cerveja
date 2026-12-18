@@ -1,0 +1,24 @@
+.rota-header { color:#18382d; background:#fffef9; border-bottom:1px solid #dce1d7; }
+.rota-header-inner { position:relative; width:min(1200px,calc(100% - 32px)); min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-inline:auto; padding:8px 0; }
+.rota-header-brand { display:inline-flex; flex:none; align-items:center; gap:9px; color:inherit; font:700 clamp(1.25rem,3vw,1.65rem)/1 Georgia,serif; letter-spacing:-.05em; text-decoration:none; }
+.rota-header-brand img { width:40px; height:40px; object-fit:contain; }
+.rota-header-nav, .rota-header-nav .menu-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.rota-header .rota-nav-button { display:inline-flex; align-items:center; justify-content:center; gap:.3em; min-height:44px; padding:0 12px; border:1px solid #aebeb0; border-radius:8px; color:#18382d; background:#fffef9; font:700 .86rem/1.1 system-ui,sans-serif; text-decoration:none; white-space:nowrap; }
+.rota-header .rota-nav-button:hover, .rota-header .rota-nav-button[aria-current="page"], .rota-header .rota-nav-button[aria-expanded="true"] { background:#e9f1e4; border-color:#a9bcaa; }
+.rota-header a:focus-visible, .rota-header button:focus-visible { outline:3px solid #ae6d1d; outline-offset:3px; }
+.rota-button { display:inline-flex; justify-content:center; align-items:center; min-height:44px; padding:8px 14px; border:1px solid #aebeb0; border-radius:8px; color:#18382d; background:#fffef9; font:700 .9rem/1.2 system-ui,sans-serif; text-align:center; text-decoration:none; }
+.rota-button--primary { color:#fffef9; background:#18382d; border-color:#18382d; }
+.rota-button:not(:disabled):hover { filter:brightness(.93); }
+.rota-button:disabled { opacity:.64; cursor:wait; }
+.rota-button:focus-visible { outline:3px solid #ae6d1d; outline-offset:3px; }
+
+@media(max-width:720px) {
+  .rota-header-inner { flex-wrap:wrap; gap:5px; }
+  .rota-header-brand img { width:32px; height:32px; }
+  .rota-header-nav, .rota-header-nav .menu-buttons { gap:5px; }
+  .rota-header .rota-nav-button { padding-inline:8px; font-size:.78rem; }
+}
+@media(max-width:375px) {
+  .rota-header-inner { width:calc(100% - 24px); }
+  .rota-header .rota-nav-button { padding-inline:6px; }
+}

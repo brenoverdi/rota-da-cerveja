@@ -1,0 +1,15 @@
+{$ROTA_SITE_ADDRESS::80} {
+	encode zstd gzip
+	root * /srv
+
+	# Keep the Stripe webhook and the server-rendered SEO pages on the app origin.
+	@backend path /api /api/* /cervejas /cervejas/* /estilos /estilos/* /lojas /lojas/* /cervejarias /cervejarias/* /guias /guias/* /robots.txt /sitemap.xml
+	handle @backend {
+		reverse_proxy api:3001
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

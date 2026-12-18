@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <!-- Magnifying glass circle -->
+  <circle cx="42" cy="42" r="28" fill="none" stroke="#F59E0B" stroke-width="6"/>
+  
+  <!-- Magnifying glass handle -->
+  <line x1="62" y1="62" x2="88" y2="88" stroke="#F59E0B" stroke-width="8" stroke-linecap="round"/>
+  
+  <!-- Beer emoji inside magnifying glass -->
+  <text x="42" y="50" font-size="28" text-anchor="middle" dominant-baseline="middle">🍺</text>
+</svg>

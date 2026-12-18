@@ -1,0 +1,29 @@
+{
+  "name": "beer-search-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Beer Search web application and API in one local repository",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "catalog:refresh": "npm --prefix apps/api run catalog:refresh",
+    "catalog:stock": "npm --prefix apps/api run catalog:refresh -- --nightly-once --stock-only",
+    "catalog:audit": "node apps/web/dev/catalog-discover-untappd.mjs --audit",
+    "catalog:ratings": "node apps/web/dev/catalog-discover-untappd.mjs --tick",
+    "catalog:watch": "npm --prefix apps/api run catalog:refresh -- --watch",
+    "catalog:nightly": "npm --prefix apps/api run catalog:refresh -- --nightly",
+    "catalog:untappd-queries": "npm --prefix apps/api run catalog:untappd-queries --",
+    "catalog:untappd-discover": "node apps/web/dev/catalog-discover-untappd.mjs",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:api": "npm --prefix apps/api run dev",
+    "build:web": "npm --prefix apps/web run build",
+    "build:api": "npm --prefix apps/api run build",
+    "build": "npm run build:web && npm run build:api",
+    "test:api": "npm --prefix apps/api test",
+    "test:shops-offers": "npm --prefix apps/api test -- tests/unit/shops-offers.route.spec.ts",
+    "test:safety": "npm --prefix apps/api test -- tests/unit/beers-safety.route.spec.ts tests/unit/untappd-disabled.spec.ts tests/unit/untappd-persistence.spec.ts tests/unit/cors-origins.spec.ts tests/unit/search-without-source.spec.ts tests/unit/catalog-invariants.spec.ts",
+    "lint:web": "npm --prefix apps/web run lint",
+    "lint:api": "npm --prefix apps/api run lint"
+  }
+}
