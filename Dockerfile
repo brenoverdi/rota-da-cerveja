@@ -20,10 +20,14 @@ COPY apps/api/prisma ./prisma
 RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm rebuild --foreground-scripts --no-audit --no-fund
 RUN npm run prisma:generate
 
-FROM api-deps AS api-build
+# TypeScript emits portable JavaScript. Keep the generated types from the target.
+FROM api-packages AS api-build
+COPY --from=api-deps /app/apps/api/node_modules/.prisma ./node_modules/.prisma
 COPY apps/api/tsconfig.json ./
 COPY apps/api/src ./src
 RUN npm run build
+
+FROM api-deps AS api-runtime-deps
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node-base AS browser-base
@@ -34,9 +38,9 @@ RUN apt-get update \
 
 FROM browser-base AS api
 ENV NODE_ENV=production ROTA_CHROMIUM_EXECUTABLE=/usr/bin/chromium
-COPY --from=api-build /app/apps/api/package.json ./
-COPY --from=api-build /app/apps/api/node_modules ./node_modules
-COPY --from=api-build /app/apps/api/prisma ./prisma
+COPY --from=api-runtime-deps /app/apps/api/package.json ./
+COPY --from=api-runtime-deps /app/apps/api/node_modules ./node_modules
+COPY --from=api-runtime-deps /app/apps/api/prisma ./prisma
 COPY --from=api-build /app/apps/api/dist ./dist
 RUN install -d -o node -g node /var/lib/rota/catalog
 USER node
