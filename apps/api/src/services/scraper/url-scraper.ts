@@ -29,7 +29,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
   const timestamp = new Date().toISOString();
   console.log(`[${timestamp}] [URLScraper] Using Puppeteer for dynamic content: ${url}`);
   
-  let browser: any;
+  let browser: Awaited<ReturnType<typeof puppeteer.launch | typeof puppeteerCore.launch>> | undefined;
   try {
     const isLocal = process.env.NODE_ENV !== 'production' && !process.env.VERCEL && !process.env.AWS_REGION;
     
@@ -49,13 +49,16 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
       // Vercel / AWS Lambda environment
       browser = await puppeteerCore.launch({
         args: chromium.args,
-        defaultViewport: (chromium as any).defaultViewport,
         executablePath: await chromium.executablePath(),
-        headless: (chromium as any).headless,
       });
     }
 
     const page = await browser.newPage();
+    // Both launchers provide these DOM calls, but their Puppeteer type declarations differ.
+    const dom: {
+      evaluate<Result>(callback: () => Result): Promise<Awaited<Result>>;
+      evaluate<Result>(callback: (text: string) => Result, text: string): Promise<Awaited<Result>>;
+    } = page;
     await page.setUserAgent(USER_AGENT);
     
     // Navigate and wait for network to be idle
@@ -76,8 +79,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
 
     // Initial scroll to load content and reveal "Load More" buttons
     console.log(`[${timestamp}] [URLScraper] Initial scroll to reveal content...`);
-    await page.evaluate(() => {
-      // @ts-ignore - runs in browser context
+    await dom.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
     });
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -90,7 +92,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
     const maxLoadMoreClicks = 10;
 
     while (loadMoreClicks < maxLoadMoreClicks) {
-      const buttonInfo = await page.evaluate(() => {
+      const buttonInfo = await dom.evaluate(() => {
         // Common "Load More" button patterns (multilingual)
         const buttonTexts = [
           // English
@@ -121,15 +123,13 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         const visualizzaButtons: string[] = [];
 
         // Try to find button by text content - expanded selector to catch divs, spans, etc.
-        // @ts-ignore - runs in browser context
         const buttons = Array.from(document.querySelectorAll(
           'button, a, [role="button"], div[class*="button"], div[class*="btn"], span[class*="button"], span[class*="btn"], [onclick], [class*="load"], [class*="more"]'
         ));
 
         // Also search ALL clickable elements including divs/spans without specific classes
-        // @ts-ignore - runs in browser context
         const allElements = Array.from(document.querySelectorAll('*'));
-        const clickableElements = allElements.filter((el: any) => {
+        const clickableElements = allElements.filter((el) => {
           const text = (el.textContent || '').toLowerCase();
           // Look for elements with "visualizza" or "risultati" in text
           if (text.includes('visualizza') || text.includes('risultati')) {
@@ -140,11 +140,9 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         });
 
         // Combine both arrays
-        // @ts-ignore
         const allButtons = [...buttons, ...clickableElements];
 
         for (const button of allButtons) {
-          // @ts-ignore - runs in browser context
           const rawText = button.textContent || '';
           // Normalize whitespace: collapse multiple spaces/newlines into single space
           const text = rawText.replace(/\s+/g, ' ').toLowerCase().trim();
@@ -162,13 +160,11 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
           if (buttonTexts.some(btnText => text.includes(btnText))) {
             // Scroll into view first — offsetParent===null is NOT a reliable visibility check
             // (it's also null for position:fixed/sticky elements which are perfectly clickable)
-            // @ts-ignore - runs in browser context
             button.scrollIntoView({ behavior: 'instant', block: 'center' });
-            // @ts-ignore - runs in browser context
             const rect = button.getBoundingClientRect();
             const hasCoords = rect.width > 0 && rect.height > 0;
             return {
-              found: true, text,
+              found: true as const, text,
               x: hasCoords ? Math.round(rect.left + rect.width / 2) : 0,
               y: hasCoords ? Math.round(rect.top + rect.height / 2) : 0,
               useJsClick: !hasCoords,
@@ -184,16 +180,13 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         ];
 
         for (const selector of commonSelectors) {
-          // @ts-ignore - runs in browser context
           const element = document.querySelector(selector);
           if (!element) continue;
-          // @ts-ignore - runs in browser context
           element.scrollIntoView({ behavior: 'instant', block: 'center' });
-          // @ts-ignore - runs in browser context
           const rect = element.getBoundingClientRect();
           const hasCoords = rect.width > 0 && rect.height > 0;
           return {
-            found: true, text: selector,
+            found: true as const, text: selector,
             x: hasCoords ? Math.round(rect.left + rect.width / 2) : 0,
             y: hasCoords ? Math.round(rect.top + rect.height / 2) : 0,
             useJsClick: !hasCoords,
@@ -201,7 +194,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
           };
         }
 
-        return { found: false, x: 0, y: 0, buttonTexts: allButtonTexts, visualizzaButtons };
+        return { found: false as const, x: 0, y: 0, buttonTexts: allButtonTexts, visualizzaButtons };
       });
 
       // Debug: log button texts on first iteration
@@ -229,16 +222,14 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         try {
           if (jsClick) {
             // element.click() bypasses all visibility/positioning constraints (works for fixed/sticky elements)
-            await page.evaluate((btnText: string) => {
-              // @ts-ignore - runs in browser context
+            await dom.evaluate((btnText: string) => {
               const allEls = Array.from(document.querySelectorAll('*'));
-              // @ts-ignore - runs in browser context
               const el = allEls.find((e) => {
-                const t = ((e as any).textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
-                return t.includes(btnText) && (e as any).children.length <= 3;
-              }) as any;
+                const t = (e.textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
+                return t.includes(btnText) && e.children.length <= 3;
+              }) as HTMLElement | undefined;
               if (el) el.click();
-            }, buttonInfo.text as string);
+            }, buttonInfo.text);
           } else {
             await page.mouse.click(buttonInfo.x, buttonInfo.y);
           }
@@ -248,7 +239,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
           await new Promise(resolve => setTimeout(resolve, 2000));
           // Wait for network to be idle after loading
           await page.waitForNetworkIdle({ idleTime: 500, timeout: 5000 }).catch(() => {});
-        } catch (e) {
+        } catch {
           console.log(`[${timestamp}] [URLScraper] Button found but could not click it`);
           break;
         }
@@ -260,14 +251,12 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
 
     // Scroll to bottom to trigger lazy-loaded content
     console.log(`[${timestamp}] [URLScraper] Scrolling to load lazy content...`);
-    await page.evaluate(async () => {
+    await dom.evaluate(async () => {
       await new Promise<void>((resolve) => {
         let totalHeight = 0;
         const distance = 100;
         const timer = setInterval(() => {
-          // @ts-ignore - runs in browser context
           const scrollHeight = document.body.scrollHeight;
-          // @ts-ignore - runs in browser context
           window.scrollBy(0, distance);
           totalHeight += distance;
 
@@ -284,17 +273,15 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
 
     // Helper: extract clean text from the current page DOM
     const extractCurrentPageContent = async (): Promise<string> =>
-      page.evaluate(() => {
+      dom.evaluate(() => {
         const selectorsToRemove = [
           'script', 'style', 'iframe', 'noscript',
           '[class*="cookie"]', '[class*="popup"]', '[class*="modal"]',
           '[class*="advertisement"]', '[id*="ad-"]', '[class*="banner"]'
         ];
         selectorsToRemove.forEach(selector => {
-          // @ts-ignore - runs in browser context
-          document.querySelectorAll(selector).forEach((el: any) => el.remove());
+          document.querySelectorAll(selector).forEach(el => el.remove());
         });
-        // @ts-ignore - runs in browser context
         return document.body.textContent || '';
       });
 
@@ -305,10 +292,9 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
     // Pagination loop — follow next-page controls until exhausted (max 20 pages)
     const maxPaginationPages = 20;
     for (let pageNum = 2; pageNum <= maxPaginationPages; pageNum++) {
-      const nextPageInfo = await page.evaluate(() => {
+      const nextPageInfo = await dom.evaluate(() => {
         // Most reliable: rel="next" or aria-label
-        // @ts-ignore
-        const relNext: HTMLAnchorElement | null = document.querySelector('a[rel="next"], [aria-label*="next" i], [aria-label*="próximo" i]');
+        const relNext = document.querySelector('a[rel="next"], [aria-label*="next" i], [aria-label*="próximo" i]');
         if (relNext) {
           const href = relNext.getAttribute('href');
           return { found: true, href, useJsClick: !href || href === '#' || href === '' };
@@ -317,8 +303,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         // CSS class patterns
         const classPatterns = ['.pagination-next', '.next-page', '.pager-next', '.page-next'];
         for (const sel of classPatterns) {
-          // @ts-ignore
-          const el: HTMLAnchorElement | null = document.querySelector(sel);
+          const el = document.querySelector(sel);
           if (!el) continue;
           const href = el.getAttribute('href');
           if (href && href !== '#' && href !== '') return { found: true, href, useJsClick: false };
@@ -326,8 +311,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         }
 
         // [class*="next"] on anchor/button tags only (avoid broad false positives)
-        // @ts-ignore
-        const nextClassEls: HTMLAnchorElement[] = Array.from(document.querySelectorAll('a[class*="next"], button[class*="next"]'));
+        const nextClassEls = Array.from(document.querySelectorAll('a[class*="next"], button[class*="next"]'));
         for (const el of nextClassEls) {
           const href = el.getAttribute('href');
           if (href && href !== '#' && href !== '') return { found: true, href, useJsClick: false };
@@ -336,12 +320,11 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
 
         // Text-based search (exact match to avoid false positives)
         const nextTexts = ['next', 'próximo', 'siguiente', 'suivant', 'nächste', 'volgende', 'avanti', '›', '»'];
-        // @ts-ignore
-        const allLinks: Element[] = Array.from(document.querySelectorAll('a, button, [role="button"]'));
+        const allLinks = Array.from(document.querySelectorAll('a, button, [role="button"]'));
         for (const el of allLinks) {
-          const text = ((el as any).textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
+          const text = (el.textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
           if (nextTexts.some(t => text === t)) {
-            const href = (el as any).getAttribute?.('href');
+            const href = el.getAttribute('href');
             if (href && href !== '#' && href !== '') return { found: true, href, useJsClick: false };
             return { found: true, href: null as string | null, useJsClick: true };
           }
@@ -362,19 +345,16 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
           await page.goto(nextUrl, { waitUntil: 'networkidle2', timeout: 30000 });
         } else {
           // JS click the next-page element
-          await page.evaluate(() => {
-            // @ts-ignore
+          await dom.evaluate(() => {
             const relNext = document.querySelector('a[rel="next"], [aria-label*="next" i], [aria-label*="próximo" i]');
-            if (relNext) { (relNext as any).click(); return; }
-            // @ts-ignore
+            if (relNext) { (relNext as HTMLElement).click(); return; }
             const nextClassEl = document.querySelector('a[class*="next"], button[class*="next"]');
-            if (nextClassEl) { (nextClassEl as any).click(); return; }
+            if (nextClassEl) { (nextClassEl as HTMLElement).click(); return; }
             const nextTexts = ['next', 'próximo', 'siguiente', 'suivant', 'nächste', 'volgende', 'avanti', '›', '»'];
-            // @ts-ignore
-            const allLinks: Element[] = Array.from(document.querySelectorAll('a, button, [role="button"]'));
+            const allLinks = Array.from(document.querySelectorAll('a, button, [role="button"]'));
             for (const el of allLinks) {
-              const text = ((el as any).textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
-              if (nextTexts.some(t => text === t)) { (el as any).click(); return; }
+              const text = (el.textContent || '').replace(/\s+/g, ' ').toLowerCase().trim();
+              if (nextTexts.some(t => text === t)) { (el as HTMLElement).click(); return; }
             }
           });
           await new Promise(resolve => setTimeout(resolve, 2000));
@@ -382,8 +362,7 @@ export async function scrapeDynamicContent(url: string): Promise<ScrapeResult> {
         }
 
         // Scroll to trigger lazy content on the new page
-        await page.evaluate(() => {
-          // @ts-ignore
+        await dom.evaluate(() => {
           window.scrollTo(0, document.body.scrollHeight);
         });
         await new Promise(resolve => setTimeout(resolve, 2000));

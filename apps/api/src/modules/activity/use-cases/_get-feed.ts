@@ -14,7 +14,7 @@ export class GetFeedUseCase {
       }
     });
 
-    return activities.map((a: any) => ({
+    return activities.map((a) => ({
       id: a.id,
       user: a.user.username,
       action: a.action,

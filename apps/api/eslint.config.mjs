@@ -10,8 +10,9 @@ export default tseslint.config(
   // Base TypeScript rules
   ...tseslint.configs.recommended,
 
-  // Project-wide overrides
+  // Only TypeScript files belong to the typed project.
   {
+    files: ['**/*.ts'],
     languageOptions: {
       parserOptions: {
         project: './tsconfig.json',
@@ -36,6 +37,13 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-call': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
       '@typescript-eslint/no-unsafe-return': 'off',
+    },
+  },
+  {
+    files: ['**/*.cjs'],
+    rules: {
+      // These scripts run directly in Node as CommonJS.
+      '@typescript-eslint/no-require-imports': 'off',
     },
   },
 );

@@ -47,4 +47,7 @@ async function clearPopularCache() {
   }
 }
 
-clearPopularCache();
+void clearPopularCache().catch((error: unknown) => {
+  console.error('❌ Failed to finish cache cleanup:', error);
+  process.exitCode = 1;
+});
