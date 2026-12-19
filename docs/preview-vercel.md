@@ -4,13 +4,13 @@ A branch `deploy/rota-preview` gera uma prévia protegida por push. O endereço 
 
 ## Catálogo
 
-O Windows executa a coleta de estoque à meia-noite de Brasília e a de notas de hora em hora. A máquina precisa estar ligada e com rede. Após sucesso, `run-catalog-task.cjs` chama `sync-preview.py` quando encontra a credencial DPAPI do perfil em `%LOCALAPPDATA%/RotaVercel/preview-db.dpapi`. A instalação atual usa Python com pywin32 e o Node do coletor. O arquivo não é portátil. Preserve o perfil Windows e não versione nem envie credenciais.
+O Windows executa a coleta de estoque à meia-noite de Brasília e a de notas de hora em hora. A máquina precisa estar ligada e com rede. Após sucesso ou gravação de uma atualização parcial, `run-catalog-task.cjs` chama `sync-preview.py` quando encontra a credencial DPAPI do perfil em `%LOCALAPPDATA%/RotaVercel/preview-db.dpapi`. A instalação atual usa Python com pywin32 e o Node do coletor. O arquivo não é portátil. Preserve o perfil Windows e não versione nem envie credenciais.
 
 Para conferir as regras de publicação do Neon sem coletar ou editar, execute na raiz em PowerShell:
 
     python -I apps/api/src/scripts/sync-preview.py (Get-Command node.exe).Source census
 
-Para repetir a sincronização sem rodar uma coleta, remova o argumento final. Confira `%LOCALAPPDATA%/RotaVercel/sync.log`. Um digest já ativo gera `unchanged`. Erros são repetidos até três tentativas. Investigue a causa antes de alterar os limites de cobertura.
+Para repetir a sincronização sem rodar uma coleta, remova o argumento final. Confira `%LOCALAPPDATA%/RotaVercel/sync.log`. A sincronização conserva o sinal de falha do coletor mesmo quando consegue publicar as lojas válidas. Um digest já ativo gera `unchanged`. Erros são repetidos até três tentativas. Investigue a causa antes de alterar os limites de cobertura.
 
 O Neon conserva versões compactadas em catalog_releases. catalog_channels aponta para a versão de preview. Uma carga antiga, uma queda de mais de 10% em um dos totais comparáveis ou de mais de 30% nas ofertas de uma loja impede a troca. O piso de publicação é de 1.500 rótulos, 21 lojas e 1.700 ofertas. Preços e estoques vencidos continuam sujeitos à validade do catálogo. O Redis usa o digest e as decisões de moderação na chave. A expiração respeita a validade e a próxima meia-noite em Brasília.
 
