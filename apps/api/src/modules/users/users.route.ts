@@ -1,11 +1,11 @@
 import rateLimit from 'express-rate-limit';
 import 'reflect-metadata';
 import { container } from 'tsyringe';
-import { Request, Response, Router } from 'express';
+import { Request, Response, NextFunction, Router } from 'express';
 import { AppError } from '../../middlewares/error.middleware';
 import verifyMiddleware from '../../middlewares/auth.middleware';
 import * as usersUseCases from './use-cases/index';
-import { activatePremiumTrial, getPremiumPlan, openPremiumPortal, startPremiumCheckout } from './use-cases/premium';
+import { hasCatalogPremium, activatePremiumTrial, getPremiumPlan, openPremiumPortal, startPremiumCheckout } from './use-cases/premium';
 
 const router = Router();
 const billingLimit = rateLimit({
@@ -25,6 +25,11 @@ router.get('/users/:userId/profile', verifyMiddleware.verifyAuth, async (req: Re
   assertSelf(req, userId);
   const result = await container.resolve(usersUseCases.GetProfileUseCase).execute(userId);
   res.status(200).json(result);
+});
+
+router.use('/users/:userId/favorites', verifyMiddleware.verifyAuth, async (req: Request, res: Response, next: NextFunction) => {
+  if (await hasCatalogPremium(req.userId)) next();
+  else res.status(403).json({ error: 'Favoritos disponíveis no Premium.' });
 });
 
 // GET /api/users/:userId/favorites

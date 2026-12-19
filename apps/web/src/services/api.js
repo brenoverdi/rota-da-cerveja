@@ -157,8 +157,8 @@ class ApiService {
     return this.request('/catalog/preferences')
   }
 
-  setRetailPreference(kind, id, saved) {
-    return this.request('/catalog/preferences', { method: 'PUT', body: JSON.stringify({ kind, id, saved }) })
+  setRetailPreference(kind, id, saved, acceptedTerms) {
+    return this.request('/catalog/preferences', { method: 'PUT', body: JSON.stringify({ kind, id, saved, acceptedTerms }) })
   }
 
   optimizeRetailPrices(items) {

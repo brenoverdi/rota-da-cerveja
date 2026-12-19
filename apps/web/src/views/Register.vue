@@ -125,6 +125,7 @@
 
           <p v-if="error" class="text-red-600 text-sm bg-red-50 px-3 py-2 rounded-lg">{{ error }}</p>
 
+          <label class="block text-sm"><input v-model="acceptedTerms" type="checkbox" required> Li e concordo com os <a href="/termos-de-uso" target="_blank" rel="noopener" style="text-decoration:underline">Termos de Uso</a> e <a href="/politica-de-privacidade" target="_blank" rel="noopener" style="text-decoration:underline">Política de Privacidade</a></label>
           <button
             type="submit"
             :disabled="authStore.loading"
@@ -152,6 +153,7 @@ import { authDestination } from '@/services/auth-redirect'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const acceptedTerms = ref(false)
 const error = ref('')
 
 const beerStyles = [
@@ -195,7 +197,7 @@ const toggleStyle = (style) => {
 const handleRegister = async () => {
   error.value = ''
   try {
-    const profileData = {}
+    const profileData = { acceptedTerms: acceptedTerms.value }
     if (form.dateOfBirth) profileData.dateOfBirth = form.dateOfBirth
     if (form.gender) profileData.gender = form.gender
     if (form.country) profileData.country = form.country

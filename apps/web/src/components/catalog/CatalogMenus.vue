@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import BeerPhoto from './BeerPhoto.vue'
 import StoreLogo from './StoreLogo.vue'
 
+const acceptedTerms = ref(false)
 const props = defineProps({
   panel: { type: String, default: '' },
   shops: { type: Array, required: true },
@@ -42,13 +43,14 @@ const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
     <section v-if="panel === 'shops'" id="catalog-shops" aria-labelledby="shop-menu-title">
       <h2 id="shop-menu-title">Lojas</h2>
       <p v-if="alertIssue" role="status">{{ alertIssue }}</p>
+      <label v-if="signedIn" style="display:block;margin:16px 0"><input v-model="acceptedTerms" type="checkbox" required> Li e concordo com os <a href="/termos-de-uso" target="_blank" rel="noopener" style="text-decoration:underline">Termos de Uso</a> e <a href="/politica-de-privacidade" target="_blank" rel="noopener" style="text-decoration:underline">Política de Privacidade</a> para seguir novidades das lojas.</label>
       <ul class="shops">
         <li v-for="shop in shops" :key="shop.id">
           <button type="button" class="shop-name" @click="$emit('browse', shop.id)">
             <StoreLogo :src="shop.logoUrl" width="45" height="36" />
             {{ shop.name }}
           </button>
-          <button v-if="signedIn" class="secondary" type="button" :aria-pressed="Boolean(following[shop.id])" @click="$emit('follow', shop.id)">
+          <button v-if="signedIn" class="secondary" type="button" :disabled="!following[shop.id] && !acceptedTerms" :aria-pressed="Boolean(following[shop.id])" @click="$emit('follow', shop.id, acceptedTerms)">
             {{ following[shop.id] ? 'Seguindo' : 'Seguir novidades' }}
           </button>
         </li>

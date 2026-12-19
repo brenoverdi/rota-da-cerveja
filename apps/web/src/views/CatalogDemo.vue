@@ -14,7 +14,13 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { preferences, panel, arrivals, unread, alertIssue, canNotify, save, follow, toggle, toggleNotifications } = useCatalogPreferences()
+const quota = ref(null)
+const premium = computed(() => auth.isLoggedIn && quota.value?.premium === true)
+function updated(value) {
+  if (!Number.isFinite(Date.parse(value))) return 'Horário de atualização indisponível'
+  return 'Atualizado em ' + new Date(value).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short' }) + ' (Brasília)'
+}
+const { preferences, panel, arrivals, unread, alertIssue, canNotify, save, follow, toggle, toggleNotifications } = useCatalogPreferences(premium)
 const results = ref({ labels: [], shops: [], total: 0, pageSize: 12 })
 const page = ref(1)
 const searched = ref(false)
@@ -23,7 +29,7 @@ const displayedLabels = computed(() => searched.value
   ? results.value.labels.slice((page.value - 1) * results.value.pageSize, page.value * results.value.pageSize)
   : results.value.labels)
 const detail = ref(null)
-const quota = ref(null)
+
 const query = ref('')
 const shopId = ref('')
 const sort = ref('featured')
@@ -41,7 +47,7 @@ const sortOptions = [
 ]
 const loading = ref(true)
 const opening = ref(false)
-const visiting = ref('')
+
 const error = ref('')
 const now = ref(Date.now())
 const liveRatings = ref({})
@@ -154,6 +160,10 @@ async function applySearch(body) {
   error.value = ''
   try {
     const data = await api.searchRetailCatalog(body)
+    try {
+      const choice = JSON.parse(localStorage.getItem('rota.cookies.v1'))
+      if (choice?.preferences && choice.until > Date.now()) localStorage.setItem('rota.filters', JSON.stringify(filters.value))
+    } catch { /* Optional storage may be blocked. */ }
     lastSearch.value = body
     searched.value = true
     page.value = 1
@@ -187,29 +197,6 @@ async function browseShop(id) {
   await search()
 }
 
-async function visit(offerId) {
-  if (visiting.value || waitSeconds.value || !detail.value) return
-  // Open within the click, before the quota request, so the browser treats it as a user-initiated tab.
-  const tab = window.open('about:blank', '_blank')
-  if (!tab) {
-    error.value = 'Permita a abertura de uma nova aba para visitar a loja.'
-    return
-  }
-  tab.opener = null
-  visiting.value = offerId
-  error.value = ''
-  try {
-    const data = await api.visitRetailOffer(detail.value.label.id, offerId)
-    quota.value = data.quota
-    if (!tab.closed) tab.location.replace(data.url)
-  } catch (issue) {
-    if (!tab.closed) tab.close()
-    handleError(issue)
-  } finally {
-    visiting.value = ''
-  }
-}
-
 watch(activeId, async (id, _previous, onCleanup) => {
   detail.value = null
   error.value = ''
@@ -228,7 +215,7 @@ watch(activeId, async (id, _previous, onCleanup) => {
   }
 }, { immediate: true })
 
-watch([() => route.query.painel, () => auth.isLoggedIn], async ([next, signedIn]) => {
+watch([() => route.query.painel, () => premium.value], async ([next, signedIn]) => {
   if (!signedIn || !['wishlist', 'alerts'].includes(next)) return
   if (panel.value !== next) toggle(next)
   await router.replace({ query: { ...route.query, painel: undefined } })
@@ -239,6 +226,14 @@ watch([() => route.query.painel, () => auth.isLoggedIn], async ([next, signedIn]
 onMounted(() => {
   titleBefore = document.title
   document.title = 'Rota da Cerveja · Compare cervejas artesanais'
+  try {
+    const choice = JSON.parse(localStorage.getItem('rota.cookies.v1'))
+    if (choice?.preferences && choice.until > Date.now()) {
+      const saved = JSON.parse(localStorage.getItem('rota.filters'))
+      for (const key of Object.keys(emptyFilters)) if (key !== 'ratingMin' && saved?.[key] != null) filters.value[key] = saved[key]
+      advanced.value = !!saved
+    }
+  } catch { /* Use defaults. */ }
   loadPage()
   observeRatings()
   clockTimer = window.setInterval(() => { now.value = Date.now() }, 1000)
@@ -258,7 +253,7 @@ onUnmounted(() => {
       <CatalogMenus
         :panel="panel" :shops="results.shops" :wishlist="preferences.wishlist"
         :following="preferences.following" :arrivals="arrivals" :unread="unread" :alert-issue="alertIssue"
-        :can-notify="canNotify" :notifications="preferences.notifications" :signed-in="auth.isLoggedIn"
+        :can-notify="canNotify" :notifications="preferences.notifications" :signed-in="premium"
         @toggle="toggle" @browse="browseShop" @follow="follow"
         @save="save" @notifications="toggleNotifications" />
     </RotaHeader>
@@ -369,7 +364,7 @@ onUnmounted(() => {
                 </p>
                 <div class="details-actions">
                   <UntappdRating v-if="scoreFor(detail.label.rating)" :rating="scoreFor(detail.label.rating)" full />
-                  <button v-if="auth.isLoggedIn" type="button" class="filter-toggle" :aria-pressed="savedIds.has(detail.label.id)" @click="save(detail.label)">
+                  <button v-if="premium" type="button" class="filter-toggle" :aria-pressed="savedIds.has(detail.label.id)" @click="save(detail.label)">
                     {{ savedIds.has(detail.label.id) ? '♥ Na wishlist' : '♡ Salvar na wishlist' }}
                   </button>
                 </div>
@@ -387,13 +382,13 @@ onUnmounted(() => {
                 <article v-for="offer in presentation.offers" :key="offer.id" class="offer">
                   <p class="seller"><StoreLogo :src="offer.shopLogoUrl" width="40" height="31" />{{ offer.shop }}</p>
                   <p class="unit-price">{{ money.format(offer.price) }} <small>/ unidade</small></p>
+                  <small class="price-time">{{ updated(offer.lastCheckedAt) }}</small>
                   <p v-if="offer.regularPrice" class="muted"><s>{{ money.format(offer.regularPrice) }}</s> antes do desconto</p>
                   <p class="stock" :class="offer.stock">{{ stockLabels[offer.stock] }}</p>
-                  <button
-type="button" class="store-button" :disabled="!!visiting || !!waitSeconds"
-                    :aria-label="'Ir para ' + offer.shop + ' em nova aba'" @click="visit(offer.id)">
-                    {{ visiting === offer.id ? 'Abrindo…' : 'Ir para a loja' }} <span aria-hidden="true">↗</span>
-                  </button>
+                  <a class="store-button" :href="'/ir/' + detail.label.id + '/' + offer.id"
+                    target="_blank" :rel="offer.sponsored ? 'noopener noreferrer sponsored' : 'noopener noreferrer'"
+                    :aria-label="'Ir para ' + offer.shop + ' em nova aba'">Ir para a loja ↗</a>
+                  <small class="price-time">Confirme o preço final, o frete e a disponibilidade na loja.</small>
                 </article>
               </div>
               <p v-if="presentation.hiddenOffers" class="upsell">
@@ -439,7 +434,7 @@ type="button" class="store-button" :disabled="!!visiting || !!waitSeconds"
               <div class="beer-image">
                 <BeerPhoto :src="label.imageUrl" width="240" height="240" loading="lazy" />
                 <button
-v-if="auth.isLoggedIn" type="button" class="heart-button" :aria-pressed="savedIds.has(label.id)"
+v-if="premium" type="button" class="heart-button" :aria-pressed="savedIds.has(label.id)"
                   :aria-label="(savedIds.has(label.id) ? 'Remover ' : 'Salvar ') + label.name + ' na wishlist'" @click="save(label)">
                   {{ savedIds.has(label.id) ? '♥' : '♡' }}
                 </button>
@@ -458,6 +453,7 @@ v-if="auth.isLoggedIn" type="button" class="heart-button" :aria-pressed="savedId
                 </ul>
                 <div class="card-action">
                   <p><small>{{ label.inStock && label.shopCount > 1 ? 'A partir de' : 'Por unidade' }}</small><strong>{{ money.format(label.price) }}</strong></p>
+                  <small class="price-time">{{ updated(label.lastCheckedAt) }}</small>
                   <button v-if="waitSeconds" type="button" class="offer-link" disabled>{{ openLabelText(label) }}</button>
                   <RouterLink
 v-else class="offer-link" :aria-label="'Ver ofertas de ' + label.name"
@@ -562,6 +558,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .offer-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:14px; }
 .offer { border:1px solid var(--line); background:#fffef9; border-radius:12px; padding:18px; display:grid; gap:7px; }
 .seller { margin:0; color:#26352c; font-weight:800; display:flex; gap:7px; align-items:center; }
+.price-time { display:block;color:#465b51;font-size:.79rem;line-height:1.45;margin:6px 0 }
 .unit-price { font-size:clamp(1.6rem,4vw,2.4rem); letter-spacing:-.05em; margin:0; line-height:1.12; color:var(--forest); font-weight:850; font-variant-numeric:tabular-nums; }
 .unit-price small { color:#566158; font-size:.82rem; letter-spacing:0; font-weight:500; }
 .stock { color:#586356; font-size:.81rem; display:flex; gap:7px; align-items:center; margin:0 0 9px; }

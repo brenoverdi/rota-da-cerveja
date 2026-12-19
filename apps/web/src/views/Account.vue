@@ -64,8 +64,8 @@ watch(() => auth.currentUser?.id, loadPlan, { immediate: true })
       <section class="account-intro" aria-labelledby="account-title">
         <div>
           <h1 id="account-title">Minha conta</h1>
-          <p v-if="auth.isLoggedIn">Acesse sua lista, seus alertas e sua assinatura.</p>
-          <p v-else>Salve cervejas na sua lista de desejos e acompanhe lançamentos das suas lojas favoritas.</p>
+          <p v-if="auth.isLoggedIn">Consulte seu plano e gerencie sua assinatura.</p>
+          <p v-else>Entre para consultar seu plano ou conhecer os benefícios do Premium.</p>
           <div v-if="!auth.isLoggedIn" class="account-actions">
             <RouterLink class="rota-button" :to="{ name: 'Login', query: { redirect: '/conta' } }">Entrar</RouterLink>
             <RouterLink class="rota-button rota-button--primary" :to="{ name: 'Register', query: { redirect: '/conta' } }">Criar conta grátis</RouterLink>
@@ -94,12 +94,12 @@ watch(() => auth.currentUser?.id, loadPlan, { immediate: true })
             <RouterLink class="rota-button rota-button--primary" to="/premium">{{ plan?.subscribed ? 'Gerenciar assinatura' : 'Ver Rota Premium' }}</RouterLink>
           </template>
         </section>
-        <section class="account-card">
+        <section v-if="plan?.active" class="account-card">
           <h2>Lista de desejos</h2>
           <p>Reveja as cervejas que você salvou para provar depois.</p>
           <RouterLink class="rota-button" :to="{ name: 'RetailCatalog', query: { painel: 'wishlist' } }">Abrir lista</RouterLink>
         </section>
-        <section class="account-card">
+        <section v-if="plan?.active" class="account-card">
           <h2>Alertas das lojas</h2>
           <p>Confira o que chegou nas lojas que você acompanha.</p>
           <RouterLink class="rota-button" :to="{ name: 'RetailCatalog', query: { painel: 'alerts' } }">Ver novidades</RouterLink>

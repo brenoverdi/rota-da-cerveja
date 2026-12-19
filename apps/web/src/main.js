@@ -27,4 +27,6 @@ beerStore.initializeFavorites()
 // Initialize authentication state (async session check)
 authStore.initializeAuth()
 
-app.mount('#app')
+const mount = () => app.mount('#app')
+if (document.documentElement.hasAttribute('data-age-check')) window.addEventListener('rota-ready', mount, { once: true })
+else mount()

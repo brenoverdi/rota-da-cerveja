@@ -1,0 +1,19 @@
+html[data-age-check] body > :not(dialog.rota-policy) {display:none!important}
+.rota-policy {font: 16px/1.5 system-ui,sans-serif;color:#193e32;box-sizing:border-box}
+.rota-policy a,.rota-policy button {color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.rota-policy p {margin:10px 0 16px}
+.rota-policy nav {display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:center}
+footer.rota-policy {padding:32px 18px;text-align:center;background:#17392d;color:#fff9e9;font-size:15px}
+footer.rota-policy button {background:none;border:0;font:inherit}
+dialog.rota-policy,aside.rota-policy {border:1px solid #d5dacd;border-radius:20px;padding:clamp(20px,4vw,36px);background:#fffdf6;box-shadow:0 12px 64px #071d1630}
+dialog.rota-policy {width:min(440px,93vw);margin:auto;text-align:center}
+dialog.rota-policy::backdrop {background:radial-gradient(ellipse at top,#2c5748,#102e24)}
+dialog.rota-policy span {font-weight:800;font-size:12px;letter-spacing:2px}
+dialog.rota-policy h1 {font:bold 36px/1.05 Georgia,serif;margin:20px 0}
+.rota-policy:is(dialog,aside) button {font:600 15px system-ui;padding:12px 14px;border:1px solid #204837;border-radius:9px;text-decoration:none;background:#fffdf6;min-height:44px}
+dialog.rota-policy button {display:block;width:100%;margin-bottom:14px}
+dialog.rota-policy button:first-of-type {background:#17392d;color:white}
+aside.rota-policy {position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(670px,95vw);max-height:80vh;overflow:auto;z-index:9999;padding:20px}
+aside.rota-policy label {margin-bottom:16px}
+aside.rota-policy nav {margin-top:12px;gap:8px}
+aside.rota-policy button {flex:auto}

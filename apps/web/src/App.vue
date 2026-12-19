@@ -17,7 +17,7 @@
             <router-link to="/search" active-class="nav-link-active" class="nav-link">Search</router-link>
             <router-link to="/festivals" active-class="nav-link-active" class="nav-link">Festivals</router-link>
             <router-link to="/breweries" active-class="nav-link-active" class="nav-link">Breweries</router-link>
-            <router-link to="/favorites" active-class="nav-link-active" class="nav-link">Favorites</router-link>
+            <router-link to="/premium" active-class="nav-link-active" class="nav-link">Premium</router-link>
             <router-link to="/lists" active-class="nav-link-active" class="nav-link">Lists</router-link>
             <router-link to="/activity" active-class="nav-link-active" class="nav-link">Community</router-link>
           </div>
@@ -61,7 +61,7 @@
             <router-link @click="mobileOpen = false" to="/search" active-class="nav-link-active" class="nav-link block">Search</router-link>
             <router-link @click="mobileOpen = false" to="/festivals" active-class="nav-link-active" class="nav-link block">Festivals</router-link>
             <router-link @click="mobileOpen = false" to="/breweries" active-class="nav-link-active" class="nav-link block">Breweries</router-link>
-            <router-link @click="mobileOpen = false" to="/favorites" active-class="nav-link-active" class="nav-link block">Favorites</router-link>
+            <router-link @click="mobileOpen = false" to="/premium" active-class="nav-link-active" class="nav-link block">Premium</router-link>
             <router-link @click="mobileOpen = false" to="/lists" active-class="nav-link-active" class="nav-link block">Lists</router-link>
             <router-link @click="mobileOpen = false" to="/activity" active-class="nav-link-active" class="nav-link block">Community</router-link>
             <div class="pt-2 border-t border-gray-100">

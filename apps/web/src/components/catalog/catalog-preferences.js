@@ -4,9 +4,9 @@ import { useAuthStore } from '@/stores/auth'
 
 const empty = () => ({ wishlist: [], following: {}, seenThrough: '', notifiedThrough: '', notifications: false })
 
-export function useCatalogPreferences() {
+export function useCatalogPreferences(premium) {
   const auth = useAuthStore()
-  const accountId = computed(() => auth.isLoggedIn ? auth.currentUser.id : null)
+  const accountId = computed(() => premium.value && auth.isLoggedIn ? auth.currentUser.id : null)
   const preferences = ref(empty())
   const panel = ref('')
   const arrivals = ref([])
@@ -49,13 +49,13 @@ export function useCatalogPreferences() {
     }
   }
 
-  async function update(kind, id, desired) {
+  async function update(kind, id, desired, acceptedTerms) {
     if (!accountId.value || saving) return
     const current = scope
     latestRead++
     saving = true
     try {
-      const data = await api.setRetailPreference(kind, id, desired)
+      const data = await api.setRetailPreference(kind, id, desired, acceptedTerms)
       if (scope !== current) return
       Object.assign(preferences.value, data)
       arrivals.value = arrivals.value.filter(item => data.following[item.shopId])
@@ -73,8 +73,8 @@ export function useCatalogPreferences() {
     return update('wishlist', label.id, !preferences.value.wishlist.some(item => ids.has(item.id)))
   }
 
-  function follow(shopId) {
-    return update('shop', shopId, !preferences.value.following[shopId])
+  function follow(shopId, acceptedTerms) {
+    return update('shop', shopId, !preferences.value.following[shopId], acceptedTerms)
   }
 
   function acknowledge() {

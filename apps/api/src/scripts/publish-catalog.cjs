@@ -13,6 +13,25 @@ async function measure(digest, now) {
     labels.flatMap(x => x.presentations.flatMap(p => p.offers)).length]
 }
 
+// The offer ID uses the same canonical URL as the storefront and moderation.
+async function recordOrigins(snapshot) {
+  const { retailOfferId } = require('../services/catalog/retail-snapshot.ts')
+  const rows = new Map()
+  for (const shop of snapshot.stores) for (const offer of shop.offers) {
+    if (!offer.url || !Number.isFinite(Date.parse(offer.observedAt))) continue
+    const id = retailOfferId(offer.url)
+    if (rows.has(id) && Date.parse(rows.get(id).checked) >= Date.parse(offer.observedAt)) continue
+    const type = offer.sourceType ?? (shop.listing === 'https://www.clubedomalte.com.br/cervejas' ? 'public_html' : null)
+    rows.set(id, {id, type, checked:offer.observedAt})
+  }
+  await prisma.$executeRaw`INSERT INTO retail_offer_origins (offer_id,source_type,last_checked_at)
+    SELECT id, type::"CatalogSourceType", checked FROM jsonb_to_recordset(${JSON.stringify([...rows.values()])}::jsonb)
+      AS t(id text, type text, checked timestamptz)
+    ON CONFLICT (offer_id) DO UPDATE SET last_checked_at=EXCLUDED.last_checked_at,
+      source_type=COALESCE(EXCLUDED.source_type,retail_offer_origins.source_type)
+    WHERE retail_offer_origins.last_checked_at IS NULL OR EXCLUDED.last_checked_at > retail_offer_origins.last_checked_at`
+}
+
 async function publish() {
   const host = new URL(process.env.DATABASE_URL).hostname
   if (!host.endsWith('.neon.tech') || process.env.VERCEL_ENV !== 'preview') throw Error('Wrong target')
@@ -25,7 +44,10 @@ async function publish() {
   if (!(now >= +collected && now - collected < 36 * 3600000)) throw Error('Invalid collection time')
   const payload = gzipSync(JSON.stringify([snapshot, read('untappd-ratings'), { matches, metadata, updates }, read('retail-metadata.local')]))
   const digest = createHash('sha256').update(payload).digest('hex')
-  if (previous?.digest === digest) return console.log('unchanged', digest.slice(0,12))
+  if (previous?.digest === digest) {
+    await recordOrigins(snapshot)
+    return console.log('unchanged', digest.slice(0,12))
+  }
   // Check before promotion. Old releases are immutable and can be selected again.
   await prisma.$executeRaw`INSERT INTO catalog_releases (digest, payload) VALUES (${digest}, ${payload}) ON CONFLICT DO NOTHING`
   const counts = await measure(digest, now)
@@ -47,6 +69,7 @@ async function publish() {
     digest=EXCLUDED.digest,collected_at=EXCLUDED.collected_at,published_at=now()
     WHERE catalog_channels.digest=${previous?.digest ?? ''} AND catalog_channels.collected_at<=EXCLUDED.collected_at`
   if (changed !== 1) throw Error('Concurrent publication')
+  await recordOrigins(snapshot)
   console.log('published', digest.slice(0,12))
 }
 publish().catch(e => { console.error(e.code || (e.message.length < 45 ? e.message : e.name)); process.exitCode = 1 })

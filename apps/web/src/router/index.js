@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 // Views
-const Home = () => import('../views/Home.vue')
+
 const Search = () => import('../views/Search.vue')
 const Login = () => import('../views/Login.vue')
 const Register = () => import('../views/Register.vue')
@@ -20,7 +20,8 @@ const CatalogDemo = () => import('../views/CatalogDemo.vue')
 const Backoffice = () => import('../views/Backoffice.vue')
 
 const routes = [
-  { path: '/', name: 'Home', component: Home, meta: { public: true } },
+  { path: '/ir/:label/:offer', component: () => import('../views/VisitStore.vue'), meta: { public: true, demo: true } },
+  { path: '/', name: 'Home', redirect: '/catalogo', meta: { public: true } },
   { path: '/catalogo', alias: '/demo/catalog', name: 'RetailCatalog', component: CatalogDemo, meta: { public: true, demo: true } },
   { path: '/search', name: 'Search', component: Search },
   { path: '/login', name: 'Login', component: Login, meta: { guest: true } },
@@ -49,6 +50,7 @@ const router = createRouter({
 
 // Global navigation guard
 router.beforeEach((to) => {
+  if (to.path === '/favorites') return { name: 'RetailCatalog', query: { painel: 'wishlist' } }
   const auth = useAuthStore()
   
   // Guest-only routes (login, register) — redirect logged-in users to home

@@ -11,6 +11,22 @@ type Guide = {
 
 export const guides: Guide[] = [
   {
+    slug: 'festivais-de-cerveja-no-brasil', topic: 'Cultura cervejeira', image: '/premium-pack.jpg',
+    title: 'Festivais de cerveja no Brasil: Blumenau ou Rio?',
+    description: 'Duas experiências para conhecer cervejarias brasileiras, conversar com produtores e descobrir estilos.',
+    summary: { title: 'Antes de reservar a viagem', entries: [
+      { term: 'Blumenau · SC', value: 'Festival Brasileiro da Cerveja, no Parque Vila Germânica.' },
+      { term: 'Rio de Janeiro · RJ', value: 'Mondial de la Bière, com programação própria em cada edição.' },
+      { term: 'Na agenda', value: 'Confirme datas, local, acessibilidade e o que o ingresso inclui diretamente com a organização.' },
+    ] },
+    sections: [
+      { title: 'Blumenau e as cervejarias do Sul', text: 'No Festival Brasileiro da Cerveja, em Blumenau, vale reservar tempo para conversar com produtores. Se quiser entender a diferença entre uma Pilsen e uma Helles, pergunte como o malte e a fermentação mudam o aroma. Anote o nome completo do rótulo e a edição para encontrá-lo depois.' },
+      { title: 'O Mondial no Rio', text: 'O Mondial de la Bière reúne diferentes escolas cervejeiras. Consulte a lista de expositores antes de ir e escolha um tema, como receitas brasileiras com frutas. Pergunte quais rótulos chegam ao varejo e quais foram produzidos somente para o festival.' },
+      { title: 'O custo além do ingresso', text: 'Confira se o copo está incluído e como funcionam os créditos e o reembolso do saldo. Reserve dinheiro para alimentação e transporte de volta. Intercale água, respeite seus limites e, se beber, não dirija.' },
+    ],
+    links: [{ path: '/guias/como-identificar-edicao-de-cerveja', title: 'Como reconhecer uma edição' }, { path: '/guias', title: 'Todos os guias gratuitos' }],
+  },
+  {
     slug: 'como-comparar-preco-de-cerveja',
     title: 'Como comparar preço de cerveja pela embalagem',
     description: 'Qual oferta vale mais quando o tamanho da lata muda? Calcule o preço por litro e confira quanto a compra sai com frete.',

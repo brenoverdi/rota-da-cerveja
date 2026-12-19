@@ -21,7 +21,7 @@ export function renderPage(page: EditorialPage, origin?: string) {
     ? '<script type="application/ld+json">' + JSON.stringify({
       '@context': 'https://schema.org', '@graph': page.structured,
     }).replace(/</g, '\\u003c') + '</script>' : '';
-  return '<!doctype html><html lang="pt-BR"><head>' +
+  return '<!doctype html><html lang="pt-BR" data-age-check><head>' +
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + escapeHtml(title + ' | Rota da Cerveja') + '</title><meta name="description" content="' + escapeHtml(description) + '">' +
     '<meta name="robots" content="' + (indexable ? 'index, follow' : 'noindex, follow') + '">' +
@@ -32,7 +32,7 @@ export function renderPage(page: EditorialPage, origin?: string) {
       '<meta property="og:image:alt" content="' + escapeHtml(image?.alt ?? 'Rota da Cerveja') + '">' +
       '<meta name="twitter:card" content="' + (image ? 'summary_large_image' : 'summary') + '"><meta name="twitter:image" content="' + escapeHtml(previewImage) + '">' : '') +
     '<link rel="icon" href="/rota-lupulo.png"><link rel="stylesheet" href="/rota-publica.css"><link rel="stylesheet" href="/rota-header.css">' + data +
-    '</head><body><header class="rota-header"><div class="rota-header-inner"><a class="rota-header-brand" href="/catalogo"><img src="/rota-lupulo.png" alt="" width="40" height="40">Rota da Cerveja</a>' +
+    '<link rel="stylesheet" href="/rota-policy.css"><script defer src="/rota-policy.js"></script></head><body><header class="rota-header"><div class="rota-header-inner"><a class="rota-header-brand" href="/catalogo"><img src="/rota-lupulo.png" alt="" width="40" height="40">Rota da Cerveja</a>' +
     '<nav class="rota-header-nav" aria-label="Principal"><a class="rota-nav-button" href="/guias"' +
     (page.guide === 'index' ? ' aria-current="page"' : '') + '>Guias</a><a class="rota-nav-button" href="/lojas">Lojas</a>' +
     '<a class="rota-nav-button" href="/premium">Premium <span aria-hidden="true">↗</span></a><a class="rota-nav-button" href="/conta">Minha conta</a></nav></div></header>' +
@@ -43,7 +43,7 @@ export function renderPage(page: EditorialPage, origin?: string) {
     (image ? '</div><img src="' + escapeHtml(image.path) + '" alt="' + escapeHtml(image.alt) +
       '" width="900" height="600" fetchpriority="high"></div>' : '') +
     body + '</main>' +
-    '<footer>Rota da Cerveja · Conteúdo para maiores de 18 anos</footer></body></html>';
+    '</body></html>';
 }
 
 export function linkList(items: { path: string; title: string; detail?: string }[]) {

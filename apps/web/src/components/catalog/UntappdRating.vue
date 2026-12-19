@@ -21,7 +21,7 @@ const decimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maxim
       referrerpolicy="no-referrer"
     >
     <strong>{{ decimal.format(rating.score) }}<template v-if="full"> / 5</template></strong>
-    <span v-if="full">Untappd<template v-if="rating.needsReview || rating.statusUntappd === 'revisao'"> · em revisão</template>
+    <span v-if="full">Fonte: Untappd<template v-if="rating.needsReview || rating.statusUntappd === 'revisao'"> · em revisão</template>
       · {{ rating.count.toLocaleString('pt-BR') }} avaliações ↗</span>
     <span v-else-if="rating.needsReview || rating.statusUntappd === 'revisao'" class="review-tag" aria-hidden="true">rev.</span>
     <span v-else aria-hidden="true">↗</span>

@@ -157,7 +157,7 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const presentation = label.presentations.find(item => item.id === presentationId) ?? { id: presentationId, volumeMl, container, offers: [] };
       if (!presentation.offers.length) label.presentations.push(presentation);
       if (!presentation.offers.some(item => item.url === url)) {
-        presentation.offers.push({ ...raw, id: retailOfferId(url), shopId: source.id, shop: source.name, shopLogoUrl: source.logoUrl, indexedAt, sourceFingerprint: retailOfferFingerprint(raw),
+        presentation.offers.push({ ...raw, sourceType: raw.sourceType ?? (source.id === 'clube-do-malte' ? 'public_html' : undefined), id: retailOfferId(url), shopId: source.id, shop: source.name, shopLogoUrl: source.logoUrl, indexedAt, sourceFingerprint: retailOfferFingerprint(raw),
           ...(entry?.offer.comparisonExcluded && { discoveryExcluded: true }) });
       }
     }

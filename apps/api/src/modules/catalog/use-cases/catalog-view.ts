@@ -18,13 +18,14 @@ function summary(label: RetailLabel, visible: RetailLabel['presentations']) {
   const matchingOffers = visible.flatMap(presentation => presentation.offers);
   const inStock = matchingOffers.filter(offer => offer.stock === 'in_stock');
   const forPrice = inStock.length ? inStock : matchingOffers;
+  const cheapest = forPrice.reduce((best, item) => item.price < best.price ? item : best);
   const shops = [...new Map(offers.map(({ shopId, shop, shopLogoUrl }) => [shopId, { id: shopId, name: shop, logoUrl: shopLogoUrl }])).values()];
   const perLitre = visible.flatMap(({ volumeMl, offers }) => volumeMl
     ? offers.filter(offer => forPrice.includes(offer)).map(offer => offer.price * 1000 / volumeMl) : []);
   return {
     id: label.id, aliasIds: label.aliasIds, name: label.name, brewery: label.brewery, edition: label.edition, imageUrl: label.imageUrl, rating: label.rating,
     style: label.style, abv: label.abv, indexedAt: label.indexedAt,
-    price: Math.min(...forPrice.map(offer => offer.price)),
+    price: cheapest.price, lastCheckedAt: cheapest.observedAt ?? null,
     pricePerLitre: perLitre.length ? Math.min(...perLitre) : null,
     saleStartsAt: matchingOffers.flatMap(offer => offer.saleStartsAt ?? []).sort()[0] ?? null,
     lastPriceDropAt: matchingOffers.flatMap(offer => offer.lastPriceDropAt ?? []).sort().at(-1) ?? null,
@@ -167,8 +168,8 @@ export function labelDetails(label: RetailLabel, premium: boolean) {
       return {
         ...presentation,
         hiddenOffers: presentation.offers.length - visible.length,
-        offers: visible.map(({ id, shop, shopId, shopLogoUrl, price, stock, indexedAt, regularPrice, saleStartsAt, lastPriceDropAt }) =>
-          ({ id, shop, shopId, shopLogoUrl, price, stock, indexedAt, regularPrice, saleStartsAt, lastPriceDropAt })),
+        offers: visible.map(({ id, shop, shopId, shopLogoUrl, price, stock, indexedAt, regularPrice, saleStartsAt, lastPriceDropAt, observedAt, sourceType }) =>
+          ({ id, shop, shopId, shopLogoUrl, price, stock, indexedAt, regularPrice, saleStartsAt, lastPriceDropAt, lastCheckedAt: observedAt ?? null, sponsored: sourceType === 'affiliate_feed' })),
       };
     }),
   };

@@ -14,6 +14,7 @@ export const GENDER_OPTIONS = ['male', 'female', 'other', 'prefer-not-to-say'] a
 // ── Request schemas ──────────────────────────────────────────────────────────
 
 export const RegisterSchema = z.object({
+  acceptedTerms: z.literal(true),
   username: z.string().min(3).max(50).trim(),
   email: z.string().email().trim().toLowerCase(),
   password: z.string().min(6).max(100),

@@ -14,7 +14,7 @@ const id = z.string().regex(/^[a-f0-9]{24}$/);
 const pageNumber = z.coerce.number().int().min(1).max(10_000).default(1);
 const savedItem = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('wishlist'), id, saved: z.boolean() }),
-  z.object({ kind: z.literal('shop'), id: z.string().regex(/^[a-z0-9-]{1,50}$/), saved: z.boolean() }),
+  z.object({ kind: z.literal('shop'), id: z.string().regex(/^[a-z0-9-]{1,50}$/), saved: z.boolean(), acceptedTerms: z.boolean().optional() }),
 ]);
 const bundleInput = z.object({
   shopId: z.string().regex(/^[a-z0-9-]{1,50}$/), budget: z.number().int().min(100).max(500_000),
@@ -62,16 +62,20 @@ router.post('/catalog/search', async (req, res) => {
   res.json({ ...results, quota });
 });
 
-router.get('/catalog/arrivals', verifyMiddleware.verifyAuth, async (req: Request, res: Response) => {
+router.get('/catalog/arrivals', verifyMiddleware.verifyAuth, requirePremium, async (req: Request, res: Response) => {
   res.json(await accountArrivals(req.userId!));
 });
 
-router.get('/catalog/preferences', verifyMiddleware.verifyAuth, async (req: Request, res: Response) => {
+router.get('/catalog/preferences', verifyMiddleware.verifyAuth, requirePremium, async (req: Request, res: Response) => {
   res.json(await catalogPreferences(req.userId!));
 });
 
-router.put('/catalog/preferences', verifyMiddleware.verifyAuth, async (req: Request, res: Response) => {
+router.put('/catalog/preferences', verifyMiddleware.verifyAuth, requirePremium, async (req: Request, res: Response) => {
   const item = savedItem.parse(req.body);
+  if (item.kind === 'shop' && item.saved && item.acceptedTerms !== true) {
+    res.status(400).json({ error: 'Confirme os termos para acompanhar a loja.' });
+    return;
+  }
   res.json(await updateCatalogItem(req.userId!, item.kind, item.id, item.saved));
 });
 

@@ -148,11 +148,10 @@ onUnmounted(() => {
         <div class="feature-list">
           <article v-for="benefit in benefits" :id="benefit.anchor" :key="benefit.icon" class="feature">
             <img
-v-if="benefit.icon === 'pack' || benefit.icon === 'prices'"
-              :src="benefit.icon === 'pack' ? '/rota-guias.jpg' : '/rota-comparar.jpg'"
+              :src="'/premium-' + benefit.icon + '.jpg'"
               width="360" height="200" alt="" loading="lazy">
             <div class="feature-copy">
-              <span v-if="benefit.icon !== 'pack' && benefit.icon !== 'prices'" class="feature-icon" :class="benefit.icon" aria-hidden="true"></span>
+
               <h3>{{ benefit.title }}</h3>
               <p>{{ benefit.description }}</p>
               <RouterLink v-if="benefit.icon === 'ratings' && plan?.active" class="quiet" :to="{ name: 'RetailCatalog', hash: '#catalogo' }">Ver catálogo</RouterLink>
@@ -169,7 +168,8 @@ v-if="benefit.icon === 'pack' || benefit.icon === 'prices'"
         <table>
           <thead><tr><th scope="col">Recurso</th><th scope="col">Conta gratuita</th><th scope="col">Premium</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Wishlist e alertas de lojas</th><td>Inclusos</td><td>Inclusos</td></tr>
+            <tr><th scope="row">Guias e artigos</th><td>Inclusos</td><td>Inclusos</td></tr>
+            <tr><th scope="row">Wishlist e alertas de lojas</th><td>—</td><td>Inclusos</td></tr>
             <tr><th scope="row">Ofertas por embalagem</th><td>Até duas</td><td>Todas</td></tr>
             <tr><th scope="row">Busca, fichas e links de compra</th><td>50 ações por rede</td><td>Sem limite</td></tr>
             <tr><th scope="row">Filtros e ordenações por nota</th><td>—</td><td>Inclusos</td></tr>

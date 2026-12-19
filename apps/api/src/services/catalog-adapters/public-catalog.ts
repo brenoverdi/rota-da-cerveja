@@ -10,6 +10,7 @@ const userAgent = 'RotaDaCervejaDemo';
 const maxBytes = 4 * 1024 * 1024;
 type Stock = 'in_stock' | 'out_of_stock' | 'unknown';
 export interface CatalogProduct {
+  sourceType?: 'affiliate_feed' | 'partner_api' | 'manual' | 'public_html';
   name: string;
   imageUrl?: string;
   price: number;

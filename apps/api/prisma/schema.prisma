@@ -462,6 +462,20 @@ model CatalogShop {
   @@map("catalog_shops")
 }
 
+enum CatalogSourceType {
+  affiliate_feed
+  partner_api
+  manual
+  public_html
+}
+
+model RetailOfferOrigin {
+  offerId String @id @map("offer_id")
+  sourceType CatalogSourceType? @map("source_type")
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  @@map("retail_offer_origins")
+}
+
 model CatalogOffer {
   id              String             @id @default(cuid())
   shopId          String             @map("shop_id")

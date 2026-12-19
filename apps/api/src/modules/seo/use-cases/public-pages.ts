@@ -55,11 +55,17 @@ export async function readSeoCatalog(now = Date.now()) {
 export type SeoCatalog = Awaited<ReturnType<typeof readSeoCatalog>>;
 type Entry = SeoCatalog['entries'][number];
 
+function checked(when?: string) {
+  return when && Number.isFinite(Date.parse(when))
+    ? 'Atualizado em ' + new Date(when).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + ' (Brasília)'
+    : 'Horário de atualização indisponível';
+}
+
 function listLabels(entries: Entry[]) {
   return linkList(entries.map(({ label, path, fresh }) => ({
     path, title: fullName(label),
     detail: [label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV',
-      'A partir de ' + money.format(Math.min(...fresh.map(offer => offer.price)))].filter(Boolean).join(' · '),
+      'A partir de ' + money.format(Math.min(...fresh.map(offer => offer.price))), checked([...fresh].sort((a,b) => a.price-b.price)[0]?.observedAt)].filter(Boolean).join(' · '),
   })));
 }
 
@@ -98,7 +104,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
   const visibleOffers = presentations.map(presentation =>
     '<h2>' + escapeHtml([presentation.container, presentation.volumeMl ? presentation.volumeMl + ' ml' : null].filter(Boolean).join(' · ') || 'Ofertas consultadas') + '</h2>' +
     '<ul class="cards">' + presentation.offers.map(offer =>
-      '<li><strong>' + escapeHtml(offer.shop) + '</strong><p>' + money.format(offer.price) + ' por unidade</p></li>',
+      '<li><strong>' + escapeHtml(offer.shop) + '</strong><p>' + money.format(offer.price) + ' por unidade</p><small>' + checked(offer.observedAt) + '</small></li>',
     ).join('') + '</ul>',
   ).join('');
   const indexable = data.entries.some(entry => entry.label.id === label.id);
@@ -121,8 +127,8 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     body: trail + (visibleOffers || '<p>Sem oferta com estoque recente confirmado para esta ficha.</p>') +
       '<p class="source">Preço e disponibilidade observados na coleta. O valor final e a entrega são confirmados pela loja.</p>' +
       (label.rating?.score != null ? '<p>' +
-        (label.rating.needsReview || label.rating.statusUntappd === 'revisao' ? 'Nota em revisão no Untappd ' : 'Untappd ') +
-        '<a href="' + escapeHtml(label.rating.source) + '" rel="noopener noreferrer">' +
+        (label.rating.needsReview || label.rating.statusUntappd === 'revisao' ? 'Nota em revisão no Untappd ' : 'Fonte: Untappd ') +
+        '<a href="' + escapeHtml(label.rating.source) + '" target="_blank" rel="noopener noreferrer">' +
         escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
       '<p><a class="action" href="/catalogo?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
     indexable,
