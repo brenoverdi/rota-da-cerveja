@@ -55,7 +55,7 @@ export function allowsCatalogPath(robots: string, url: URL): boolean {
         groups.push(group);
       }
       group.agents.push(field[2].toLowerCase());
-    } else if (group && field[2].startsWith('/')) {
+    } else if (group && (field[2].startsWith('/') || field[2].startsWith('*'))) {
       group.rules.push({ allowed: directive === 'allow', path: field[2] });
     }
     previousDirective = directive;
@@ -568,6 +568,7 @@ export async function collectPublicCatalog(source: CatalogSource, resumeOffers: 
       if (last > 1 && !coverage.morePages && !coverage.unresolved && offers.length) coverage.status = 'complete';
       return { name:source.name, listing:source.listing, offers, skipped, coverage, error, startedAt, checkedAt:new Date().toISOString() };
     }
+    if (source.id === 'cellars') notes.add('A vitrine não informa o total de cervejas por categoria');
     if (source.infinitePayCategory) {
       if (listing.origin !== 'https://loja.infinitepay.io' || !/^\/[a-z0-9-]+$/.test(listing.pathname)) {
         throw new Error('Identificação inválida da vitrine InfinitePay');
@@ -824,7 +825,8 @@ export async function collectPublicCatalog(source: CatalogSource, resumeOffers: 
         coverage.checked++;
         const product = readCatalogProduct(html, url, source.format);
         if (product && (!source.verifyBeerCategory || isBeerOffer(product))) {
-          offers.push({ ...product, observedAt: new Date().toISOString() });
+          if (product.brewery === source.name) delete product.brewery;
+          offers.push({ ...product, sourceType: 'public_html', observedAt: new Date().toISOString() });
           if (product.stock === 'out_of_stock') coverage.unavailable++;
           if (product.stock === 'unknown') reportIssue(url, 'Estoque sem confirmação na ficha');
           continue;

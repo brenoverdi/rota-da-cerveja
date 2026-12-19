@@ -26,6 +26,10 @@ export type CatalogScope = {
 
 // Each entry traces the whole public beer category or the site's published index of products.
 export const completeCatalogScopes: Record<string, CatalogScope> = {
+  'costi-bebidas': { paths: ['/cervejas', '/cervejas-nacionais', '/cervejas-importadas', '/cerveja-sem-gluten', '/cerveja-sem-alcool'] },
+  cellars: { paths: ['/', '/cervejas', '/cervejas-nacionais', '/cervejas-importadas', '/cervejas-sem-alcool', '/cervejas-alemas', '/cervejas-belgas', '/cervejas-la-birra'] },
+  'kraken-cervejas-especiais': {},
+  'emporio-telmar': { trayPaging: true },
   'grab-beer': { productSitemap: true, lojaIntegrada: true },
   delibeery: { paths: ['/novidades-16870456'], lojaIntegrada: true },
   'boutique-do-cervejeiro': { paths: ['/cervejas', '/importadas'], lojaIntegrada: true },
@@ -50,6 +54,11 @@ export const priorityCatalogSources = ['grab-beer', 'delibeery'] as const;
 
 // Admit stores focused on beer with individual offers from different breweries.
 export const publicCatalogSources: CatalogSource[] = [
+  { id: 'cellars', name: 'GRAT Cellars', listing: 'https://www.gratcellars.com.br/cervejas', productLinks: '.product-default a[href*="cerveja-"][href*="ml"]', logoUrl: 'https://www.gratcellars.com.br/favicon.ico' },
+  { id: 'costi-bebidas', name: 'Costi Bebidas', listing: 'https://www.costibebidas.com.br/cervejas', productLinks: '.product-link[href^="/cerveja-"]', logoUrl: 'https://www.costibebidas.com.br/favicon.ico' },
+  { id: 'kraken-cervejas-especiais', name: 'Kraken Cervejas Especiais', listing: 'https://krakencervejasespeciais.com.br/24-cervejas', productLinks: '.product-miniature a.product-thumbnail', logoUrl: 'https://krakencervejasespeciais.com.br/favicon.ico' },
+  { id: 'grampian', name: 'Grampian', listing: 'https://grampian.com.br/cervejas-artesanais/', productLinks: 'a.js-product-item-image-link-private[href*="/produtos/"][href*="cerveja-"]', logoUrl: 'https://grampian.com.br/favicon.ico' },
+  { id: 'emporio-telmar', name: 'Empório Telmar', listing: 'https://www.emporiotelmar.com.br/cervejaartesanal', productLinks: '.showcase-catalog .product a[href*="/cerveja-"]:not([href*="presente"]):not([href*="caixa"])', logoUrl: 'https://www.emporiotelmar.com.br/favicon.ico' },
   { id: 'mamae-bebidas', name: 'Mamãe Bebidas', listing: 'https://mamaebebidas.com.br/produtos/estilos-cerveja', productLinks: '.item a.image-adjust', logoUrl: 'https://mamaebebidas.com.br/favicon.ico' },
   { id: 'clube-do-malte', name: 'Clube do Malte', listing: 'https://www.clubedomalte.com.br/cervejas', productLinks: 'a[href^="/produto/"]', logoUrl: 'https://www.clubedomalte.com.br/favicon.ico' },
   { id: 'boutique-do-cervejeiro', name: 'Boutique do Cervejeiro', listing: 'https://www.boutiquedocervejeiro.com.br/', productLinks: '.listagem-item a.nome-produto', logoUrl: 'https://cdn.awsli.com.br/400x300/605/605197/logo/b6747de4e9.png' },

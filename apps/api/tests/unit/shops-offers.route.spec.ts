@@ -43,7 +43,10 @@ describe('shop directory and verified offers contract', () => {
     const ids = body.shops.map((shop: { id: string }) => shop.id);
     expect(ids).toEqual(expect.arrayContaining(publicCatalogSources.map(source => source.id)));
     expect(ids).toEqual(expect.arrayContaining(['costi-bebidas', 'hop-door', 'mundo-da-cerveja', 'cellars', 'loja-da-cerveja-br', 'kraken-cervejas-especiais', 'grampian', 'mamae-bebidas', 'vale-beer', 'emporio-telmar']));
-    expect(body.shops.find((shop: { id: string }) => shop.id === 'costi-bebidas').directoryStatus).toBe('candidate');
+    for (const id of ['costi-bebidas', 'cellars', 'grampian', 'kraken-cervejas-especiais', 'emporio-telmar']) {
+      expect(body.shops.find((shop: { id: string }) => shop.id === id).directoryStatus).toBe('listed');
+    }
+    expect(body.shops.find((shop: { id: string }) => shop.id === 'mundo-da-cerveja').directoryStatus).toBe('candidate');
     expect(new Set(ids).size).toBe(ids.length);
     expect(body.shops.every((shop: { countryCode: string }) => shop.countryCode === 'BR')).toBe(true);
     expect(ids).not.toContain('a-loja-da-cerveja-pt');

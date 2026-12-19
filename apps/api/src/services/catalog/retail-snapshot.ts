@@ -130,7 +130,7 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const label: RetailLabel = labels.get(id) ?? {
         id,
         ...identifyRetailBeer(repairRetailText(identityReview?.beerName ?? known?.name ?? name),
-          repairRetailText(identityReview?.brewery ?? known?.brewery ?? raw.brewery ?? textBrewery ?? '') || undefined, style),
+          repairRetailText(identityReview?.brewery ?? known?.brewery ?? (raw.brewery === source.name ? undefined : raw.brewery) ?? textBrewery ?? '') || undefined, style),
         edition, imageUrl, style,
         abv: known?.abv ?? identityReview?.abv ?? raw.abv ?? derived.abv ?? strength ?? null,
         indexedAt, presentations: [],
