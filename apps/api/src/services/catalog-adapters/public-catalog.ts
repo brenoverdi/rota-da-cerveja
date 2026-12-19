@@ -506,6 +506,68 @@ export async function collectPublicCatalog(source: CatalogSource, resumeOffers: 
   try {
     const robots = await download(new URL('/robots.txt', listing), 'robots');
     if (!allowsCatalogPath(robots, listing)) throw new Error('Vitrine excluída pelo robots.txt');
+    if (source.id === 'mamae-bebidas') {
+      // The beer category provides prices and a purchase link per card. Other categories include spirits.
+      let last = 1;
+      const seen = new Set<string>();
+      for (let n = 1; n <= Math.min(last, coverage.pageLimit); n++) {
+        const page = new URL(listing);
+        if (n > 1) page.searchParams.set('page_number', String(n));
+        if (!allowsCatalogPath(robots, page)) { reportIssue(page, 'Página excluída'); break; }
+        await pause();
+        let html: string;
+        try {
+          html = await download(page);
+        } catch (issue) {
+          if (!(issue instanceof Error) || issue.name !== 'TimeoutError') throw issue;
+          await pause(2000);
+          html = await download(page);
+        }
+        const $ = load(html);
+        coverage.listingPages++;
+        const previous = seen.size;
+        for (const link of $('a[href^="?page_number="]').toArray()) {
+          const value = Number(new URL($(link).attr('href')!, page).searchParams.get('page_number'));
+          if (Number.isSafeInteger(value)) last = Math.max(last, value);
+        }
+        for (const link of $(source.productLinks).toArray()) {
+          const card = $(link).closest('.item');
+          const url = new URL($(link).attr('href') || '', listing);
+          if (url.origin !== listing.origin || !url.pathname.startsWith('/produtos/') || seen.has(url.href)) continue;
+          seen.add(url.href);
+          const name = card.find('img').first().attr('alt')?.trim() || '';
+          if (/(?:^|[\s-])(?:cx|caixa|c[/-]0?\d{1,2})(?:[\s-]|$)/i.test(name + ' ' + url.pathname) ||
+              !allowsCatalogPath(robots,url) || !isIndividualBeer(name) || !isIndividualBeer(url.pathname.split('/').pop()!.replace(/-/g,' ')) ||
+              !/\d\s*ml\b/i.test(name) || /\b(?:barril|chope|chopp|hidromel|vinho|sidra)\b/i.test(name)) { skipped++; continue; }
+          coverage.candidates++;
+          const buy = card.find('a.theme-btn').filter((_, el) => /^comprar$/i.test($(el).text().trim()) && $(el).attr('href') === url.href);
+          const amount = card.find('.price .value').last().text().trim().match(/^R\$\s*([\d.]+,\d{2})$/);
+          if (/produto indisponível/i.test(card.text())) {
+            // A confirmed sell-out must supersede the prior price even on a partial scan.
+            coverage.unavailable++;
+            coverage.checked++;
+            const priorPrice = Number(amount?.[1].replace(/\./g,'').replace(',','.'));
+            if (priorPrice > 0) offers.push({name, price:priorPrice, stock:'out_of_stock', url:url.href,
+              sourceType:'public_html', observedAt:new Date().toISOString()});
+            continue;
+          }
+          if (!buy.length || !amount) { reportIssue(url, 'Sem compra ou preço confirmado'); continue; }
+          const price = Number(amount[1].replace(/\./g,'').replace(',','.'));
+          if (!(price > 0)) { reportIssue(url, 'Preço inválido'); continue; }
+          const imageUrl = card.find('img').first().attr('src');
+          offers.push({name, price, stock:'in_stock', url:url.href, sourceType:'public_html',
+            observedAt:new Date().toISOString(), ...readBeerMetadata(name, ''),
+            ...(imageUrl?.startsWith('https://cdn.izap.com.br/') && {imageUrl})});
+          coverage.checked++;
+        }
+        if (previous === seen.size) { reportIssue(page, 'Página vazia ou repetida'); break; }
+      }
+      coverage.issueSamples = issueSamples;
+      coverage.discoveryLinks = seen.size;
+      coverage.morePages = last > coverage.listingPages;
+      if (last > 1 && !coverage.morePages && !coverage.unresolved && offers.length) coverage.status = 'complete';
+      return { name:source.name, listing:source.listing, offers, skipped, coverage, error, startedAt, checkedAt:new Date().toISOString() };
+    }
     if (source.infinitePayCategory) {
       if (listing.origin !== 'https://loja.infinitepay.io' || !/^\/[a-z0-9-]+$/.test(listing.pathname)) {
         throw new Error('Identificação inválida da vitrine InfinitePay');
@@ -563,6 +625,7 @@ export async function collectPublicCatalog(source: CatalogSource, resumeOffers: 
         }
       }
       coverage.candidates = coverage.reportedTotal ?? seen.size;
+      coverage.issueSamples = issueSamples;
       coverage.discoveryLinks = seen.size;
       coverage.unavailable = offers.filter(offer => offer.stock === 'out_of_stock').length;
       if (coverage.checked !== coverage.candidates || coverage.unresolved || !offers.length) {

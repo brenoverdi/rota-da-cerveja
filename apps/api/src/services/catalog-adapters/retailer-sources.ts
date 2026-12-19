@@ -50,6 +50,7 @@ export const priorityCatalogSources = ['grab-beer', 'delibeery'] as const;
 
 // Admit stores focused on beer with individual offers from different breweries.
 export const publicCatalogSources: CatalogSource[] = [
+  { id: 'mamae-bebidas', name: 'Mamãe Bebidas', listing: 'https://mamaebebidas.com.br/produtos/estilos-cerveja', productLinks: '.item a.image-adjust', logoUrl: 'https://mamaebebidas.com.br/favicon.ico' },
   { id: 'clube-do-malte', name: 'Clube do Malte', listing: 'https://www.clubedomalte.com.br/cervejas', productLinks: 'a[href^="/produto/"]', logoUrl: 'https://www.clubedomalte.com.br/favicon.ico' },
   { id: 'boutique-do-cervejeiro', name: 'Boutique do Cervejeiro', listing: 'https://www.boutiquedocervejeiro.com.br/', productLinks: '.listagem-item a.nome-produto', logoUrl: 'https://cdn.awsli.com.br/400x300/605/605197/logo/b6747de4e9.png' },
   { id: 'grab-beer', name: 'Grab Beer', listing: 'https://www.grabbeer.store/', productLinks: '.listagem-item a.nome-produto', logoUrl: 'https://cdn.awsli.com.br/400x300/1603/1603519/logo/91bd83a01b.png' },

@@ -101,13 +101,19 @@ describe('commercial retail comparison', () => {
   it('does not expose raw offer URLs or paid-only destinations in the free plan', () => {
     const [label] = groupRetailOffers(snapshot, {});
     const offers = label.presentations[0].offers;
-    offers.push({ ...offers[0], id: 'hidden', shop: 'Outra loja' });
+    offers.push({ ...offers[0], id: 'hidden', price: 0.01, shop: 'Outra loja' });
     const free = labelDetails(label, false);
     expect(free.presentations[0].hiddenOffers).toBe(1);
     expect(free.presentations[0].offers[0]).not.toHaveProperty('url');
     expect(() => findRetailDestination(label, 'hidden', false)).toThrow('indisponível');
     expect(labelDetails(label, true).presentations[0].offers).toHaveLength(3);
     expect(findRetailDestination(label, 'hidden', true)).toBe(offers[0].url);
+    label.presentations.push({...label.presentations[0], volumeMl: 750,
+      offers: [{...offers[0], id:'large', price:999}, {...offers[0], id:'second', price:998}]});
+    const restricted = labelDetails(label, false).presentations.flatMap(p => p.offers);
+    expect(restricted.map(o => o.price)).toEqual([999,998]);
+    expect(() => findRetailDestination(label, offers[0].id, false)).toThrow('indisponível');
+    expect(labelDetails(label, true).presentations.flatMap(p => p.offers)).toHaveLength(5);
   });
 });
 

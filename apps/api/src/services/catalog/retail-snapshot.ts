@@ -103,6 +103,8 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
     const store = snapshot.stores.find(item => item.listing === source.listing);
     if (!Array.isArray(store?.offers)) continue;
     for (const raw of store.offers) {
+      // Archived snapshots can still contain cases even when the new collector omits them.
+      if (source.id === 'mamae-bebidas' && /-(?:cx|caixa|c-0?\d{1,2})(?:-|$)/i.test(raw.url)) continue;
       if (!isStoreOffer(raw, source.listing) || !isIndividualBeer(raw.name)) continue;
       const { url, name, imageUrl } = raw;
       const entry = reviewedOffers.get(url);

@@ -170,7 +170,7 @@ onUnmounted(() => {
           <tbody>
             <tr><th scope="row">Guias e artigos</th><td>Inclusos</td><td>Inclusos</td></tr>
             <tr><th scope="row">Wishlist e alertas de lojas</th><td>—</td><td>Inclusos</td></tr>
-            <tr><th scope="row">Ofertas por embalagem</th><td>Até duas</td><td>Todas</td></tr>
+            <tr><th scope="row">Ofertas por rótulo</th><td>As duas mais caras</td><td>Todas</td></tr>
             <tr><th scope="row">Busca, fichas e links de compra</th><td>50 ações por rede</td><td>Sem limite</td></tr>
             <tr><th scope="row">Filtros e ordenações por nota</th><td>—</td><td>Inclusos</td></tr>
             <tr><th scope="row">Pacotes e otimização de preços</th><td>—</td><td>Inclusos</td></tr>

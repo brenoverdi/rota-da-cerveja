@@ -374,6 +374,9 @@ onUnmounted(() => {
             <div class="compare-heading">
               <h2>Onde comprar</h2>
             </div>
+            <p v-if="detail.label.presentations.some(p => p.hiddenOffers)" class="upsell">
+              O plano gratuito mostra as duas ofertas mais caras deste rótulo. <a href="/premium">Veja todos os preços com o Premium</a>.
+            </p>
             <section v-for="presentation in detail.label.presentations" :key="presentation.id" class="presentation">
               <h3 v-if="presentation.container || presentation.volumeMl">
                 {{ [presentation.container, presentation.volumeMl ? presentation.volumeMl + ' ml' : null].filter(Boolean).join(' · ') }}
@@ -452,7 +455,7 @@ v-if="premium" type="button" class="heart-button" :aria-pressed="savedIds.has(la
                   </li>
                 </ul>
                 <div class="card-action">
-                  <p><small>{{ label.inStock && label.shopCount > 1 ? 'A partir de' : 'Por unidade' }}</small><strong>{{ money.format(label.price) }}</strong></p>
+                  <p><small>{{ label.limited ? 'Preço no plano gratuito' : label.inStock && label.shopCount > 1 ? 'A partir de' : 'Por unidade' }}</small><strong>{{ money.format(label.price) }}</strong></p>
                   <small class="price-time">{{ updated(label.lastCheckedAt) }}</small>
                   <button v-if="waitSeconds" type="button" class="offer-link" disabled>{{ openLabelText(label) }}</button>
                   <RouterLink

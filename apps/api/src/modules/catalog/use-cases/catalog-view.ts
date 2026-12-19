@@ -8,6 +8,12 @@ import { nextCatalogMidnight } from '../../../services/catalog/catalog-clock';
 import type { RetailFilters } from './catalog-filters';
 
 export const freeOfferCount = 2;
+
+// Rank once per label, before any filter can change the free selection.
+export function freeOffers(label: RetailLabel) {
+  return new Set(label.presentations.flatMap(item => item.offers)
+    .sort((a, b) => b.price - a.price || a.id.localeCompare(b.id)).slice(0, freeOfferCount));
+}
 export const previewCount = 12;
 
 const discount = (offer: RetailOffer) => offer.regularPrice && offer.regularPrice > offer.price
@@ -65,18 +71,18 @@ const sorters: Record<RetailFilters['sort'], (a: Summary, b: Summary) => number>
 const distinctText = (values: (string | null)[]) =>
   [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
-export async function listRetailLabels(filters: RetailFilters, page?: number) {
-  if (!process.env.ROTA_CATALOG_REDIS_URL) return { results: await buildRetailList(filters, page), cache: 'BYPASS' as const };
+export async function listRetailLabels(filters: RetailFilters, page?: number, premium = false) {
+  if (!process.env.ROTA_CATALOG_REDIS_URL) return { results: await buildRetailList(filters, premium, page), cache: 'BYPASS' as const };
   const [inputs, revision] = await Promise.all([readRetailCatalogInputs(), retailCatalogRevision()]);
   // The key changes when an import or moderation decision publishes, even during the midnight scan.
   const scope = inputs.blocks.map(({ kind, targetId }) => kind + ':' + targetId).sort();
   const query = searchText(filters.query).replace(/\s+/g, ' ');
   let deadline = Infinity;
-  return cachedRetailSearch([revision, scope, inputs.corrections, { ...filters, query }, page],
-    () => buildRetailList(filters, page, inputs, value => { deadline = value; }), () => deadline);
+  return cachedRetailSearch(["offers-v2", premium, revision, scope, inputs.corrections, { ...filters, query }, page],
+    () => buildRetailList(filters, premium, page, inputs, value => { deadline = value; }), () => deadline);
 }
 
-async function buildRetailList(filters: RetailFilters, page?: number, inputs?: Awaited<ReturnType<typeof readRetailCatalogInputs>>, expires?: (time: number) => void) {
+async function buildRetailList(filters: RetailFilters, premium: boolean, page?: number, inputs?: Awaited<ReturnType<typeof readRetailCatalogInputs>>, expires?: (time: number) => void) {
   const { query, shopId, sort, brewery, style, stock, minPrice, maxPrice, minAbv, maxAbv, volumeMl, ratingMin, addedDays, deals } = filters;
   const { labels, shops, collectedAt } = await (inputs ? readRetailCatalog(inputs.blocks, true, Date.now(), false, inputs.corrections) : readPublicRetailCatalog());
   // The result count and facets also depend on offers beyond the current page.
@@ -97,17 +103,18 @@ async function buildRetailList(filters: RetailFilters, page?: number, inputs?: A
       (minAbv !== undefined && (label.abv === null || label.abv < minAbv)) ||
       (maxAbv !== undefined && (label.abv === null || label.abv > maxAbv)) ||
       (ratingMin !== undefined && (label.rating?.score == null || label.rating.score < ratingMin))) return [];
+    const allowed = premium ? null : freeOffers(label);
     const presentations = label.presentations.filter(item => volumeMl === undefined || item.volumeMl === volumeMl).map(item => ({
       ...item,
       offers: item.offers.filter(offer =>
-        (!shopId || offer.shopId === shopId) && (stock === 'all' || offer.stock === stock) &&
+        (!allowed || allowed.has(offer)) && (!shopId || offer.shopId === shopId) && (stock === 'all' || offer.stock === stock) &&
         (minPrice === undefined || offer.price >= minPrice) && (maxPrice === undefined || offer.price <= maxPrice) &&
         (!recentFrom || offer.indexedAt >= recentFrom) && (!deals || discount(offer) !== null)),
     })).filter(item => item.offers.length);
     if (!presentations.length) return [];
     const offerText = presentations.flatMap(item => item.offers.map(offer => offer.name + ' ' + offer.shop)).join(' ');
     const text = searchText([label.name, label.brewery, label.style, label.edition, offerText].join(' '));
-    return queryTerms.every(term => text.includes(term)) ? [summary(label, presentations)] : [];
+    return queryTerms.every(term => text.includes(term)) ? [{...summary(label, presentations), limited: !!allowed && label.presentations.reduce((n, p) => n + p.offers.length, 0) > freeOfferCount}] : [];
   });
   filtered.sort((a, b) => sorters[sort](a, b) || a.id.localeCompare(b.id));
   const facets = {
@@ -161,10 +168,11 @@ export async function findRetailLabel(id: string) {
 }
 
 export function labelDetails(label: RetailLabel, premium: boolean) {
+  const allowed = premium ? null : freeOffers(label);
   return {
     ...label,
     presentations: label.presentations.map(presentation => {
-      const visible = premium ? presentation.offers : presentation.offers.slice(0, freeOfferCount);
+      const visible = presentation.offers.filter(offer => !allowed || allowed.has(offer));
       return {
         ...presentation,
         hiddenOffers: presentation.offers.length - visible.length,
@@ -176,8 +184,9 @@ export function labelDetails(label: RetailLabel, premium: boolean) {
 }
 
 export function findRetailDestination(label: RetailLabel, offerId: string, premium: boolean) {
-  const offer = label.presentations.flatMap(item => premium ? item.offers : item.offers.slice(0, freeOfferCount))
-    .find(item => item.id === offerId);
+  const allowed = premium ? null : freeOffers(label);
+  const offer = label.presentations.flatMap(item => item.offers)
+    .find(item => item.id === offerId && (!allowed || allowed.has(item)));
   if (!offer) throw new AppError(404, 'Esta oferta está indisponível para o seu plano.');
   return offer.url;
 }

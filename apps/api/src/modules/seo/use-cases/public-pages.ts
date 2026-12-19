@@ -1,4 +1,4 @@
-import { freeOfferCount } from '../../catalog/use-cases/catalog-view';
+import { freeOffers } from '../../catalog/use-cases/catalog-view';
 import { readPublicRetailCatalog } from '../../../services/catalog/public-retail-catalog';
 import { searchText, type RetailLabel, type RetailOffer } from '../../../services/catalog/retail-snapshot';
 import { guides, stylePages } from '../models/editorial';
@@ -19,7 +19,7 @@ export async function readSeoCatalog(now = Date.now()) {
     return offer.stock === 'in_stock' && Number.isFinite(time) && time <= now && now - time <= stockWindowMs;
   };
   const candidates = labels.flatMap(label => {
-    const fresh = label.presentations.flatMap(presentation => presentation.offers.filter(isFresh));
+    const fresh = [...freeOffers(label)].filter(isFresh);
     if (!fresh.length || !label.brewery || !label.style) return [];
     return [{ label, fresh, path: productPath(label) }];
   });
@@ -31,9 +31,13 @@ export async function readSeoCatalog(now = Date.now()) {
     if (!published.has(key)) published.set(key, candidate);
   }
   const entries = [...published.values()].sort((a, b) => fullName(a.label).localeCompare(fullName(b.label), 'pt-BR'));
-  const stores = shops.flatMap(shop => {
-    const entriesForShop = entries.filter(entry => entry.fresh.some(offer => offer.shopId === shop.id));
-    return entriesForShop.length ? [{ ...shop, path: '/lojas/' + shop.id, entries: entriesForShop }] : [];
+  // A store may have stock without a fully catalogued label eligible for SEO.
+  const stores = shops.map(shop => {
+    const entriesForShop = entries.flatMap(entry => {
+      const fresh = entry.fresh.filter(offer => offer.shopId === shop.id);
+      return fresh.length ? [{ ...entry, fresh }] : [];
+    });
+    return { ...shop, path: '/lojas/' + shop.id, entries: entriesForShop };
   });
   const breweries = new Map<string, { name: string; path: string; entries: typeof entries }>();
   for (const entry of entries) {
@@ -65,7 +69,7 @@ function listLabels(entries: Entry[]) {
   return linkList(entries.map(({ label, path, fresh }) => ({
     path, title: fullName(label),
     detail: [label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV',
-      'A partir de ' + money.format(Math.min(...fresh.map(offer => offer.price))), checked([...fresh].sort((a,b) => a.price-b.price)[0]?.observedAt)].filter(Boolean).join(' · '),
+      'Oferta visível por ' + money.format(Math.min(...fresh.map(offer => offer.price))), checked([...fresh].sort((a,b) => a.price-b.price)[0]?.observedAt)].filter(Boolean).join(' · '),
   })));
 }
 
@@ -92,8 +96,9 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
   const path = productPath(label);
   const title = fullName(label);
   const facts = [label.brewery, label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV'].filter(Boolean).join(' · ');
+  const allowed = freeOffers(label);
   const presentations = label.presentations.flatMap(presentation => {
-    const offers = presentation.offers.filter(data.isFresh).slice(0, freeOfferCount);
+    const offers = presentation.offers.filter(offer => allowed.has(offer) && data.isFresh(offer));
     return offers.length ? [{ ...presentation, offers }] : [];
   });
   const brewery = data.breweries.find(item => item.name === label.brewery);
@@ -149,8 +154,8 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
   const { title, description, rows } = types[kind];
   if (!id) return {
     path: '/' + kind, title, description, indexable: rows.some(row => row.entries.length),
-    body: linkList(rows.filter(row => row.entries.length).map(row => ({
-      path: row.path, title: row.name, detail: row.entries.length + ' rótulos em estoque na coleta',
+    body: linkList(rows.filter(row => kind === 'lojas' || row.entries.length).map(row => ({
+      path: row.path, title: row.name, detail: row.entries.length ? row.entries.length + ' rótulos em destaque' : 'Ver loja no catálogo',
     }))) + catalogAction,
   };
   const row = rows.find(item => item.path === '/' + kind + '/' + id);
@@ -159,7 +164,8 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
     path: row.path, title: kind === 'estilos' ? 'Cervejas ' + row.name : 'Cervejas · ' + row.name,
     description: 'description' in row && typeof row.description === 'string'
       ? row.description : 'Veja os rótulos e as ofertas recentes de ' + row.name + ' no catálogo da Rota.',
-    body: listLabels(row.entries) + catalogAction,
+    body: listLabels(row.entries) + (kind === 'lojas' && !row.entries.length
+      ? '<p>Esta loja tem estoque no catálogo. Alguns preços são exclusivos do Premium.</p>' : '') + catalogAction,
     indexable: row.entries.length >= 2,
   };
 }
