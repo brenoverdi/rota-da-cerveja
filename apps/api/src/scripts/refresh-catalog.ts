@@ -1,10 +1,11 @@
+import { preserveSnapshot, recoverSnapshot, publishFile, storeQueue, suspiciousInventory } from '../services/catalog/snapshot-safety';
 import { spawn } from 'node:child_process';
-import { open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { open, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { collectPublicCatalog } from '../services/catalog-adapters/public-catalog';
 import { priorityCatalogSources, publicCatalogSources } from '../services/catalog-adapters/retailer-sources';
-import { reconcileOffers, indexRetailSnapshot, nightlyStockChanges, type RetailSnapshot, type RetailStore } from '../services/catalog/retail-history';
+import { reconcileOffers, indexRetailSnapshot, nightlyStockChanges, type RetailStore } from '../services/catalog/retail-history';
 import { nextCatalogMidnight } from '../services/catalog/catalog-clock';
 
 const output = process.env.ROTA_CATALOG_SNAPSHOT_PATH || resolve(__dirname, '../../../web/src/data/catalog-retail-offers.snapshot.json');
@@ -18,13 +19,8 @@ const priority = [...priorityCatalogSources, ...publicCatalogSources.map(source 
 const selection = priority.flatMap(id => publicCatalogSources.filter(source => source.id === id &&
   (!only || only.includes(id)) && (!source.candidate || (only && !watch))));
 
-async function readPrevious() {
-  try {
-    return JSON.parse(await readFile(output, 'utf8')) as RetailSnapshot;
-  } catch (issue) {
-    if ((issue as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw issue;
-  }
+function readPrevious() {
+  return recoverSnapshot(output);
 }
 
 function retryTime(store: RetailStore | undefined) {
@@ -37,7 +33,8 @@ async function refresh(sources = selection) {
   const before = await readPrevious();
   const pending = sources.values();
   let success = true;
-  let writes = Promise.resolve();
+  const missed: Awaited<ReturnType<typeof collectPublicCatalog>>[] = [];
+  const enqueue = storeQueue();
   await Promise.all(Array.from({ length: Math.min(concurrentStores, sources.length) }, async () => {
     // Publish each store as it ends, even when another domain is still crawling.
     for (const source of pending) {
@@ -58,13 +55,35 @@ async function refresh(sources = selection) {
         console.error(source.name + ': falha na coleta. Preservada a última observação.');
         continue;
       }
+      if (store.coverage.status === 'complete' && suspiciousInventory(last, store)) {
+        console.warn(source.name + ': queda anormal de cobertura. Ausências não serão tratadas como remoções.');
+        store.coverage.status = 'partial';
+        store.coverage.detail = 'Queda de cobertura. Verifique a paginação e as fichas da loja.';
+      }
       success &&= !store.error && store.coverage.status === 'complete';
-      writes = writes.then(() => saveStore(store));
-      await writes;
+      try {
+        await enqueue(() => saveStore(store));
+      } catch (issue) {
+        missed.push(store);
+        console.error(source.name + ': falha ao publicar a loja. Mantido o registro anterior.', issue);
+        continue;
+      }
       const statedStock = store.offers.filter((offer) => offer.stock !== 'unknown').length;
       console.log(`${store.name}: ${store.coverage.status}, ${store.coverage.listingPages} páginas/arquivos, ${store.coverage.checked}/${store.coverage.candidates} fichas, ${store.offers.length} ofertas, ${statedStock} com estoque informado${store.coverage.detail ? ' - ' + store.coverage.detail : ''}`);
     }
   }));
+  if (missed.length) {
+    console.warn('Nova tentativa limitada às gravações pendentes:', missed.map(s => s.name));
+    await pause(5000);
+    for (const store of missed) {
+      try {
+        await saveStore(store);
+      } catch (issue) {
+        success = false;
+        console.error(store.name + ': gravação pendente após nova tentativa.', issue);
+      }
+    }
+  }
   return success;
 }
 
@@ -81,7 +100,7 @@ async function acquireLock(lease: string) {
 
 async function saveStore(current: Awaited<ReturnType<typeof collectPublicCatalog>>) {
   const temporary = output + '.' + process.pid + '.tmp';
-  const lease = process.env.ROTA_CATALOG_LOCK_PATH || output + '.lock';
+  const lease = output + '.lock';
   const lock = await acquireLock(lease);
   try {
     const previous = await readPrevious();
@@ -90,12 +109,19 @@ async function saveStore(current: Awaited<ReturnType<typeof collectPublicCatalog
       if (current.listing !== listing) return old ? [old] : [];
       if (old && (old.startedAt ?? old.checkedAt ?? '') > current.startedAt) return [old];
       const complete = !current.error && current.coverage.status === 'complete' &&
-        !current.coverage.morePages && !current.coverage.unresolved && current.coverage.checked > 0;
+        !current.coverage.morePages && !current.coverage.unresolved && current.coverage.checked > 0 &&
+        !suspiciousInventory(old, current);
       return [{ ...current, offers: reconcileOffers(old, current.offers, complete, current.startedAt) }];
     });
     const snapshot = indexRetailSnapshot(merged, previous, new Date().toISOString());
-    await writeFile(temporary, JSON.stringify(snapshot, null, 2) + '\n', 'utf8');
-    await rename(temporary, output);
+    if (previous) {
+      if (previous.stores.some(store => !snapshot.stores.some(next => next.listing === store.listing))) {
+        throw new Error('Atualização removeria uma loja existente. Revise as fontes antes de publicar.');
+      }
+      await preserveSnapshot(output + '.backups', previous);
+    }
+    await writeFile(temporary, JSON.stringify(snapshot, null, 2) + '\n', { flush: true });
+    await publishFile(temporary, output);
   } finally {
     await lock.close();
     await rm(lease, { force: true });

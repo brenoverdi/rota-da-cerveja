@@ -1,0 +1,26 @@
+// Bind one immutable release per HTTP request, including the Redis cache key.
+const { withPreviewRelease } = require('./src/services/catalog/catalog-release')
+process.env.ROTA_CATALOG_REDIS_URL = process.env.REDIS_URL || process.env.KV_URL
+process.env.FRONTEND_URL = 'https://' + process.env.VERCEL_URL
+process.env.ROTA_PUBLIC_URL = process.env.FRONTEND_URL
+process.env.EMAIL_FROM ||= 'Rota da Cerveja <onboarding@resend.dev>'
+if (!/^[rs]k_test_/.test(process.env.ROTA_STRIPE_SECRET_KEY || '')) delete process.env.ROTA_STRIPE_SECRET_KEY
+require('reflect-metadata')
+require('express-async-errors')
+const express = require('express')
+const app = express()
+app.set('trust proxy', 1)
+app.use(require('helmet')())
+app.use('/api', require('./src/modules/billing/routes').default)
+app.use(async (req, res, next) => {
+  if (/^\/api\/(auth|users)(\/|$)/.test(req.path)) return next()
+  await withPreviewRelease(next)
+})
+app.use('/api/admin', require('./src/modules/backoffice/routes').default)
+app.use(express.json({limit:'256kb'}))
+app.use('/api', require('./src/modules/auth/auth.route').default)
+app.use('/api', require('./src/modules/users/users.route').default)
+app.use('/api', require('./src/modules/catalog/catalog.route').default)
+app.use(require('./src/modules/seo/routes').default)
+app.use(require('./src/middlewares/error.middleware').errorMiddleware)
+module.exports = app

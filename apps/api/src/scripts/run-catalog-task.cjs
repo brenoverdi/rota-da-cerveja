@@ -20,6 +20,18 @@ const child = spawn(process.execPath, args, { cwd: root, windowsHide: true, stdi
 child.on('error', error => writeSync(fd, 'start failed: ' + error.code + '\n'))
 child.on('close', code => {
   writeSync(fd, new Date().toISOString() + ' exit ' + String(code) + '\n')
-  closeSync(fd)
-  process.exitCode = code ?? 1
+  // A local preview subscription is opt-in. The scheduler itself has no database credentials.
+  if (code === 0 && process.env.LOCALAPPDATA && existsSync(resolve(process.env.LOCALAPPDATA,'RotaVercel','preview-db.dpapi'))) {
+    const sync = spawn('python.exe', ['-I',resolve(__dirname,'sync-preview.py'),process.execPath],
+      { cwd: root, windowsHide: true, stdio: ['ignore',fd,fd] })
+    sync.on('error', error => writeSync(fd, 'sync start failed: ' + error.code + '\n'))
+    sync.on('close', result => {
+      writeSync(fd, new Date().toISOString() + ' sync exit ' + String(result) + '\n')
+      closeSync(fd)
+      process.exitCode = result ?? 1
+    })
+  } else {
+    closeSync(fd)
+    process.exitCode = code ?? 1
+  }
 })

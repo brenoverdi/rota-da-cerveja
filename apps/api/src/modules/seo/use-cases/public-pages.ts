@@ -120,8 +120,10 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     path, title, description: [facts, 'Confira a apresentação e a disponibilidade das ofertas na Rota da Cerveja.'].filter(Boolean).join('. '),
     body: trail + (visibleOffers || '<p>Sem oferta com estoque recente confirmado para esta ficha.</p>') +
       '<p class="source">Preço e disponibilidade observados na coleta. O valor final e a entrega são confirmados pela loja.</p>' +
-      (label.rating?.score != null ? '<p>Untappd <a href="' + escapeHtml(label.rating.source) +
-        '" rel="noopener noreferrer">' + escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
+      (label.rating?.score != null ? '<p>' +
+        (label.rating.needsReview || label.rating.statusUntappd === 'revisao' ? 'Nota em revisão no Untappd ' : 'Untappd ') +
+        '<a href="' + escapeHtml(label.rating.source) + '" rel="noopener noreferrer">' +
+        escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
       '<p><a class="action" href="/catalogo?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
     indexable,
     structured: indexable && breadcrumbs ? [

@@ -1,3 +1,5 @@
+import { catalogDigest } from './catalog-release';
+import { recoverSnapshot } from './snapshot-safety';
 import { isIndividualBeer, readBeerMetadata, repairRetailText } from '../catalog-adapters/beer-metadata';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
@@ -9,9 +11,10 @@ import { identifyRetailBeer } from './beer-identity';
 import { correctStock, correctionValue, retailOfferFingerprint, untappdRatingSource, type RetailCorrection } from './retail-corrections';
 
 type Review = {
-  offerName: string; offerImageUrl: string; beerId: number; beerName: string; brewery: string;
+  offerName: string; offerImageUrl?: string; beerId: number; beerName: string; brewery: string;
   source: string; score: number | null; count: number | null; checkedOn: string;
   abv?: number; style?: string; verifiedAt?: number;
+  statusUntappd?: 'confirmada' | 'revisao'; needsReview?: boolean; sourceAbv?: number; sourceStyle?: string;
 };
 type RatingUpdate = { verifiedAt?: number; score?: number; count?: number; checkedOn?: string };
 export type RetailMetadataObservation = {
@@ -31,7 +34,7 @@ export type RetailLabel = {
   abv: number | null;
   indexedAt: string;
   imageUrl?: string;
-  rating?: Pick<Review, 'beerId' | 'source' | 'score' | 'count' | 'checkedOn' | 'verifiedAt'>;
+  rating?: Pick<Review, 'beerId' | 'source' | 'score' | 'count' | 'checkedOn' | 'verifiedAt' | 'statusUntappd' | 'needsReview'>;
   presentations: { id: string; volumeMl: number | null; container: string | null; offers: RetailOffer[] }[];
 };
 
@@ -55,14 +58,30 @@ function isStoreOffer(value: IndexedOffer, listing: string) {
 }
 
 function exactReview(offer: IndexedOffer, review?: Review) {
-  if (offer.abv != null && review?.abv != null && offer.abv !== review.abv) return;
-  if (!review?.offerImageUrl || review.offerName !== offer.name || review.offerImageUrl !== offer.imageUrl ||
+  if (!review) return;
+  const importedStatus = review.statusUntappd === 'confirmada' || review.statusUntappd === 'revisao';
+  const imageMatches = typeof review.offerImageUrl === 'string'
+    ? review.offerImageUrl === offer.imageUrl
+    : importedStatus && (review.offerImageUrl === null || review.offerImageUrl === undefined) &&
+      (offer.imageUrl === null || offer.imageUrl === undefined);
+  const scoreMissing = review.score === null || review.score === undefined;
+  const countMissing = review.count === null || review.count === undefined;
+  const validScore = scoreMissing ? !importedStatus :
+    typeof review.score === 'number' && Number.isFinite(review.score) && review.score > 0 && review.score <= 5;
+  const validCount = countMissing ? !importedStatus :
+    typeof review.count === 'number' && Number.isSafeInteger(review.count) && review.count > 0;
+  if (!importedStatus && offer.abv != null && review.abv != null && offer.abv !== review.abv) return;
+  if (review.offerName !== offer.name || !imageMatches ||
       typeof review.beerName !== 'string' || typeof review.brewery !== 'string' ||
-      !Number.isSafeInteger(review.beerId) || review.beerId <= 0) return;
+      !Number.isSafeInteger(review.beerId) || review.beerId <= 0 ||
+      !validScore || !validCount || !Number.isFinite(Date.parse(review.checkedOn))) return;
   try {
     const url = new URL(review.source);
-    if (url.origin === 'https://untappd.com' && /^\/b\/[^/]+\/\d+\/?$/.test(url.pathname) &&
-        url.pathname.replace(/\/$/, '').endsWith('/' + review.beerId)) return review;
+    const canonicalId = /^\/b\/[^/]+\/(\d+)\/?$/.exec(url.pathname)?.[1];
+    const importedId = importedStatus ? /^\/beer\/(\d+)\/?$/.exec(url.pathname)?.[1] : undefined;
+    const sourceId = canonicalId ?? importedId;
+    if (url.protocol === 'https:' && url.hostname === 'untappd.com' && !url.username && !url.password && !url.port &&
+        !url.search && !url.hash && Number(sourceId) === review.beerId) return review;
   } catch {
     return;
   }
@@ -90,8 +109,9 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const known = entry && !entry.offer.comparisonExcluded && name === entry.offer.name && imageUrl === entry.offer.imageUrl ? entry.label : undefined;
       const review = entry?.offer.comparisonExcluded ? undefined :
         exactReview(raw, reviews[url]) ?? exactReview(raw, discovered[url]);
-      const id = stableId(known?.id ?? (review ? 'untappd:' + review.beerId : 'offer:' + url));
-      const edition = (review?.beerName ?? name).match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
+      const identityReview = review && review.statusUntappd !== 'revisao' && !review.needsReview ? review : undefined;
+      const id = stableId(known?.id ?? (identityReview ? 'untappd:' + identityReview.beerId : 'offer:' + url));
+      const edition = (identityReview?.beerName ?? name).match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
       const indexedAt = raw.indexedAt ?? snapshot.collectedAt;
       // Reparse previously collected titles too, without rewriting the retailer's evidence.
       const derived = readBeerMetadata(name, '');
@@ -104,13 +124,13 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const titleStyle = derived.style;
       const generic = ['IPA', 'Lager', 'Stout', 'Imperial Stout', 'Sour', 'West Coast IPA'];
       const specific = titleStyle && raw.style && generic.includes(raw.style) && titleStyle.endsWith(' ' + raw.style);
-      const style = known?.style ?? review?.style ?? (specific ? titleStyle : raw.style ?? titleStyle) ?? textStyle ?? null;
+      const style = known?.style ?? identityReview?.style ?? (specific ? titleStyle : raw.style ?? titleStyle) ?? textStyle ?? null;
       const label: RetailLabel = labels.get(id) ?? {
         id,
-        ...identifyRetailBeer(repairRetailText(review?.beerName ?? known?.name ?? name),
-          repairRetailText(review?.brewery ?? known?.brewery ?? raw.brewery ?? textBrewery ?? '') || undefined, style),
+        ...identifyRetailBeer(repairRetailText(identityReview?.beerName ?? known?.name ?? name),
+          repairRetailText(identityReview?.brewery ?? known?.brewery ?? raw.brewery ?? textBrewery ?? '') || undefined, style),
         edition, imageUrl, style,
-        abv: known?.abv ?? review?.abv ?? raw.abv ?? derived.abv ?? strength ?? null,
+        abv: known?.abv ?? identityReview?.abv ?? raw.abv ?? derived.abv ?? strength ?? null,
         indexedAt, presentations: [],
       };
       if (!labels.has(id)) labels.set(id, label);
@@ -125,8 +145,9 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
         ids.add(review.beerId);
         ratingIds.set(id, ids);
         if (!label.rating || review.checkedOn > label.rating.checkedOn) {
-          const { beerId, source: ratingSource, score, count, checkedOn } = review;
-          label.rating = { beerId, source: ratingSource, score, count, checkedOn, verifiedAt: review.verifiedAt };
+          const { beerId, source: ratingSource, score, count, checkedOn, verifiedAt, statusUntappd, needsReview } = review;
+          label.rating = { beerId, source: ratingSource, score, count, checkedOn, verifiedAt,
+            ...(statusUntappd && { statusUntappd }), ...(needsReview && { needsReview: true }) };
         }
       }
 
@@ -172,7 +193,7 @@ export async function retailCatalogRevision() {
     const info = await stat(file).catch(() => undefined);
     return info ? [info.ino, info.size, info.mtimeMs] : null;
   }));
-  return { sources: sourceRevision, files };
+  return { sources: sourceRevision, files, release: catalogDigest() };
 }
 
 export function currentRetailRating(rating: NonNullable<RetailLabel['rating']>, now: number) {
@@ -182,9 +203,14 @@ export function currentRetailRating(rating: NonNullable<RetailLabel['rating']>, 
 
 export async function readRetailCatalog(blocks: readonly { kind: string; targetId: string }[] = [], activeOnly = false, now = Date.now(), includeStaleRatings = false, corrections: readonly RetailCorrection[] = []) {
   const { path, ratingsPath, discoveredPath, metadataPath } = catalogFiles();
+  const digest = catalogDigest();
   const emptyDiscovery: DiscoveryData = {};
-  const [snapshot, reviews, discovered, reviewedMetadata] = await Promise.all([
-    readFile(path, 'utf8').then(value => JSON.parse(value) as RetailSnapshot).catch(() => undefined),
+  const [snapshot, reviews, discovered, reviewedMetadata]: [
+    RetailSnapshot | undefined, Record<string, Review>, DiscoveryData, Record<string, RetailMetadataObservation>
+  ] = digest
+    ? await (await import('./catalog-release')).readCatalogRelease(digest)
+    : await Promise.all([
+    recoverSnapshot(path),
     ratingsPath ? readFile(ratingsPath, 'utf8').then(value => JSON.parse(value) as Record<string, Review>).catch(() => ({})) : {},
     discoveredPath ? readFile(discoveredPath, 'utf8')
       .then(value => (JSON.parse(value) as DiscoveryData | null) ?? emptyDiscovery)

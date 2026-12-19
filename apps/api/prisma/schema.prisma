@@ -547,3 +547,20 @@ model BackofficeMfa {
 
   @@map("backoffice_mfa")
 }
+
+model CatalogRelease {
+  channels CatalogChannel[]
+  digest String @id
+  payload Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("catalog_releases")
+}
+
+model CatalogChannel {
+  name String @id
+  digest String
+  release CatalogRelease @relation(fields: [digest], references: [digest])
+  collectedAt DateTime @map("collected_at") @db.Timestamptz(6)
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
+  @@map("catalog_channels")
+}

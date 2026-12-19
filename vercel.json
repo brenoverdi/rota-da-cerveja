@@ -1,0 +1,67 @@
+{
+  "regions": [
+    "gru1"
+  ],
+  "outputDirectory": "apps/web/dist",
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/catalogo",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/cervejas/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/lojas/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/estilos/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/cervejarias/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/guias/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ],
+  "installCommand": "npm ci --prefix apps/web && npm ci --prefix apps/api --ignore-scripts && cd apps/api && npx --no-install prisma generate",
+  "buildCommand": "npm --prefix apps/web run build && cd apps/api && node -e \"require('esbuild').buildSync({entryPoints:['vercel-entry.cjs'],bundle:true,packages:'external',platform:'node',target:'node22',outfile:'runtime.cjs'})\"",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "apps/api/node_modules/.prisma/client/*rhel-openssl-3.0.x*"
+    }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "master": false,
+      "deploy/rota-preview": true
+    }
+  }
+}
