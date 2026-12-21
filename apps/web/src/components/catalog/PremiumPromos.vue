@@ -7,14 +7,14 @@ defineProps({ hasPremium: Boolean })
     <RouterLink class="promo bundle" :to="hasPremium ? '/premium#pacote' : '/premium#montador'">
       <div>
         <h3>Monte seu pacote</h3>
-        <p>Escolha uma loja e um orçamento. A Rota sugere os rótulos.</p>
+        <p>Defina quanto gastar e quantas cervejas levar. Escolha por estilo, preço ou nota.</p>
         <span>{{ hasPremium ? 'Montar pacote' : 'Conhecer o montador' }} <span aria-hidden="true">→</span></span>
       </div>
     </RouterLink>
     <RouterLink class="promo optimize" :to="hasPremium ? '/premium#comparar' : '/premium#otimizador'">
       <div>
         <h3>Compare sua compra</h3>
-        <p>Veja quanto custam os mesmos rótulos em uma loja ou dividindo a compra.</p>
+        <p>Veja quanto você economiza ao dividir o pacote entre lojas, antes do frete.</p>
         <span>{{ hasPremium ? 'Comparar preços' : 'Conhecer o otimizador' }} <span aria-hidden="true">→</span></span>
       </div>
       <img src="/rota-comparar.jpg" width="360" height="240" alt="" loading="lazy">

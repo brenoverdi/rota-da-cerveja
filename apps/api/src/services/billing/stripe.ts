@@ -66,7 +66,7 @@ export async function stripePlan() {
   const settings = config();
   if (!settings) return null;
   const price = await stripeRequest<StripePrice>(settings, 'prices/' + encodeURIComponent(settings.price));
-  if (price.livemode !== !settings.testMode || !price.active || price.currency !== 'brl' ||
+  if ((!settings.testMode && price.unit_amount !== 799) || price.livemode !== !settings.testMode || !price.active || price.currency !== 'brl' ||
       price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1 ||
       !price.unit_amount || !Number.isSafeInteger(price.unit_amount) || price.unit_amount <= 0) return null;
   return { amount: price.unit_amount, currency: 'BRL', interval: 'month', testMode: settings.testMode };

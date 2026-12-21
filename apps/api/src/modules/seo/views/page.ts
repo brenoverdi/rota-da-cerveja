@@ -32,7 +32,7 @@ export function renderPage(page: EditorialPage, origin?: string) {
       '<meta property="og:image:alt" content="' + escapeHtml(image?.alt ?? 'Rota da Cerveja') + '">' +
       '<meta name="twitter:card" content="' + (image ? 'summary_large_image' : 'summary') + '"><meta name="twitter:image" content="' + escapeHtml(previewImage) + '">' : '') +
     '<link rel="icon" href="/rota-lupulo.png"><link rel="stylesheet" href="/rota-publica.css"><link rel="stylesheet" href="/rota-header.css">' + data +
-    '<link rel="stylesheet" href="/rota-policy.css"><script defer src="/rota-policy.js"></script></head><body><header class="rota-header"><div class="rota-header-inner"><a class="rota-header-brand" href="/catalogo"><img src="/rota-lupulo.png" alt="" width="40" height="40">Rota da Cerveja</a>' +
+    '<link rel="stylesheet" href="/rota-policy.css"><script defer src="/rota-policy.js"></script></head><body><header class="rota-header"><div class="rota-header-inner"><a class="rota-header-brand" href="/"><img src="/rota-lupulo.png" alt="" width="40" height="40">Rota da Cerveja</a>' +
     '<nav class="rota-header-nav" aria-label="Principal"><a class="rota-nav-button" href="/guias"' +
     (page.guide === 'index' ? ' aria-current="page"' : '') + '>Guias</a><a class="rota-nav-button" href="/lojas">Lojas</a>' +
     '<a class="rota-nav-button" href="/premium">Premium <span aria-hidden="true">↗</span></a><a class="rota-nav-button" href="/conta">Minha conta</a></nav></div></header>' +

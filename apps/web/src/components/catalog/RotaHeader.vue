@@ -1,7 +1,7 @@
 <template>
   <header class="rota-header">
     <div class="rota-header-inner">
-      <RouterLink class="rota-header-brand" to="/catalogo">
+      <RouterLink class="rota-header-brand" to="/">
         <img width="40" height="40" src="/rota-lupulo.png" alt="">
         <span>Rota da Cerveja</span>
       </RouterLink>

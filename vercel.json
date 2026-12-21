@@ -3,14 +3,15 @@
     "gru1"
   ],
   "outputDirectory": "apps/web/dist",
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/catalogo",
-      "permanent": false
-    }
-  ],
   "rewrites": [
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index"
+    },
     {
       "source": "/acesso-restrito",
       "destination": "/acesso-restrito.html"
@@ -54,7 +55,7 @@
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/(api|conta|backoffice|login|register|verify-email|ir|demo|acesso-restrito)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",

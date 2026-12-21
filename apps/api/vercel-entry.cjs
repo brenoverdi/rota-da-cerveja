@@ -1,10 +1,17 @@
 // Bind one immutable release per HTTP request, including the Redis cache key.
 const { withPreviewRelease } = require('./src/services/catalog/catalog-release')
 process.env.ROTA_CATALOG_REDIS_URL = process.env.REDIS_URL || process.env.KV_URL
-process.env.FRONTEND_URL = 'https://' + process.env.VERCEL_URL
+const production = process.env.VERCEL_ENV === 'production'
+process.env.FRONTEND_URL = production ? 'https://www.rotadacerveja.beer' : 'https://' + process.env.VERCEL_URL
 process.env.ROTA_PUBLIC_URL = process.env.FRONTEND_URL
 process.env.EMAIL_FROM ||= 'Rota da Cerveja <onboarding@resend.dev>'
-if (!/^[rs]k_test_/.test(process.env.ROTA_STRIPE_SECRET_KEY || '')) delete process.env.ROTA_STRIPE_SECRET_KEY
+// Never serve a sandbox checkout to customers or use live billing on a preview.
+const allowedKey = production ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/
+if (!allowedKey.test(process.env.ROTA_STRIPE_SECRET_KEY || '') ||
+    (production && !process.env.ROTA_STRIPE_WEBHOOK_SECRET?.startsWith('whsec_'))) {
+  delete process.env.ROTA_STRIPE_SECRET_KEY
+}
+process.env.ROTA_STRIPE_RETURN_URL = process.env.FRONTEND_URL
 require('reflect-metadata')
 require('express-async-errors')
 const express = require('express')

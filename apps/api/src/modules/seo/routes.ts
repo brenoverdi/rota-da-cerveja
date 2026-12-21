@@ -63,7 +63,7 @@ router.get('/robots.txt', (_req, res) => {
 router.get('/sitemap.xml', async (_req, res) => {
   const origin = publicOrigin();
   if (!origin) return res.status(404).type('text/plain').send('Sitemap disponível após configuração do domínio público.');
-  const paths = sitemapPaths(await readSeoCatalog());
+  const paths = ['/', ...sitemapPaths(await readSeoCatalog())];
   return res.set('Cache-Control', 'no-store').type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
     paths.map(path => '<url><loc>' + escapeHtml(origin + path) + '</loc></url>').join('') + '</urlset>');

@@ -21,8 +21,7 @@ const Backoffice = () => import('../views/Backoffice.vue')
 
 const routes = [
   { path: '/ir/:label/:offer', component: () => import('../views/VisitStore.vue'), meta: { public: true, demo: true } },
-  { path: '/', name: 'Home', redirect: '/catalogo', meta: { public: true } },
-  { path: '/catalogo', alias: '/demo/catalog', name: 'RetailCatalog', component: CatalogDemo, meta: { public: true, demo: true } },
+  { path: '/', alias: ['/catalogo', '/demo/catalog'], name: 'RetailCatalog', component: CatalogDemo, meta: { public: true, demo: true } },
   { path: '/search', name: 'Search', component: Search },
   { path: '/login', name: 'Login', component: Login, meta: { guest: true } },
   { path: '/register', name: 'Register', component: Register, meta: { guest: true } },
@@ -55,7 +54,7 @@ router.beforeEach((to) => {
   
   // Guest-only routes (login, register) — redirect logged-in users to home
   if (to.meta.guest) {
-    if (auth.isLoggedIn) return { name: 'Home' }
+    if (auth.isLoggedIn) return { name: 'RetailCatalog' }
     return
   }
   
@@ -63,6 +62,11 @@ router.beforeEach((to) => {
   if (!to.meta.public && !auth.isLoggedIn) {
     return { name: 'Login', query: { redirect: to.fullPath } }
   }
+})
+
+router.afterEach(to => {
+  const canonical = document.querySelector('link[rel="canonical"]')
+  if (canonical) canonical.href = new URL(to.name === 'RetailCatalog' ? '/' : to.path, location.origin).href
 })
 
 export default router
