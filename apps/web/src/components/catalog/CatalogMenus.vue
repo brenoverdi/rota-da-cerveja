@@ -64,7 +64,7 @@ const day = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
       <ul v-else>
         <li v-for="item in wishlist" :key="item.id">
           <RouterLink class="linked-item" :to="{ name: 'RetailCatalog', query: { rotulo: item.id } }" @click="$emit('toggle', panel)">
-            <BeerPhoto :src="item.imageUrl" width="42" height="42" />
+            <BeerPhoto compact :src="item.imageUrl" width="42" height="42" />
             {{ item.name }}
           </RouterLink>
           <button class="secondary" type="button" :aria-label="'Remover ' + item.name + ' da Wishlist'" @click="$emit('save', item)">Remover</button>
@@ -88,7 +88,7 @@ v-if="canNotify" type="button" class="secondary" :aria-pressed="notifications"
       <ul v-else>
         <li v-for="item in arrivals" :key="item.id">
           <RouterLink v-if="item.labelId" class="linked-item" :to="{ name: 'RetailCatalog', query: { rotulo: item.labelId } }" @click="$emit('toggle', panel)">
-            <BeerPhoto :src="item.imageUrl" width="42" height="42" />
+            <BeerPhoto compact :src="item.imageUrl" width="42" height="42" />
             <span>{{ item.name }}<small>{{ item.shop }} · {{ day.format(new Date(item.indexedAt)) }}</small></span>
           </RouterLink>
           <span v-else class="linked-item"><span>{{ item.name }}<small>{{ item.shop }} · Indisponível</small></span></span>
