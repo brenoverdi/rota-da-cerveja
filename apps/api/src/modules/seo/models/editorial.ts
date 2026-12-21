@@ -4,6 +4,7 @@ type Guide = {
   description: string;
   topic: string;
   image: string;
+  publishedOn?: string;
   summary: { title: string; entries: { term: string; value: string }[] };
   sections: { title: string; text: string }[];
   links: { path: string; title: string }[];
@@ -35,11 +36,36 @@ export const guides: Guide[] = [
       { term: 'Lata de 473 ml', value: 'R$ 23,65 ÷ 0,473 L = R$ 50,00/L' },
       { term: 'Garrafa de 500 ml', value: 'R$ 26,00 ÷ 0,500 L = R$ 52,00/L' },
     ] },
-    links: [{ path: '/cervejas', title: 'Comparar rótulos' }, { path: '/guias/como-conferir-estoque-e-frete', title: 'Conferir estoque e frete' }],
+    links: [
+      { path: '/cervejas', title: 'Comparar rótulos' },
+      { path: '/guias/como-conferir-estoque-e-frete', title: 'Conferir estoque e frete' },
+      { path: '/guias/pack-ou-cerveja-avulsa', title: 'Comparar packs com unidades avulsas' },
+    ],
     sections: [
       { title: 'Comece pelo rótulo e pelo volume', text: 'Confirme a cervejaria, a edição e o volume da embalagem. Uma lata de 350 ml e outra de 473 ml pedem duas comparações. O preço por embalagem ajuda a decidir quanto você paga hoje. O valor por litro ajuda a comparar volumes.' },
       { title: 'Faça a conta por litro', text: 'Divida o preço pela quantidade em litros. Em um exemplo ilustrativo, uma lata de 473 ml a R$ 23,65 equivale a R$ 50 por litro. Uma garrafa de 500 ml a R$ 26 equivale a R$ 52 por litro. Use o valor por litro para comparar embalagens da edição que você procura.' },
       { title: 'Confira o total antes de comprar', text: 'Veja se o valor depende de Pix, associação ou quantidade mínima. Some frete no seu CEP e confira a disponibilidade. Na Rota, procure a mesma apresentação antes de seguir para a loja.' },
+    ],
+  },
+  {
+    slug: 'pack-ou-cerveja-avulsa',
+    title: 'Como comparar o preço de um pack com cervejas avulsas',
+    description: 'Compare o volume total, o preço por litro e o frete para decidir entre um pack de cerveja e unidades avulsas.',
+    topic: 'Preço', image: '/premium-pack.jpg', publishedOn: '2026-12-21',
+    summary: { title: 'Exemplo fictício para quatro latas de 350 ml', entries: [
+      { term: 'Volume total', value: '4 × 350 ml = 1,4 L' },
+      { term: 'Pack com frete', value: '(R$ 48,00 + R$ 12,00) ÷ 1,4 L = R$ 42,86/L' },
+      { term: 'Avulsas com frete', value: '(4 × R$ 11,00 + R$ 10,00) ÷ 1,4 L = R$ 38,57/L' },
+    ] },
+    sections: [
+      { title: 'Compare as quantidades', text: 'Some o volume das unidades do pack. Se estiver comparando a mesma cerveja, confirme cervejaria, rótulo, edição e embalagem antes de calcular o valor por litro.' },
+      { title: 'Inclua o frete de cada opção', text: 'Divida o total com entrega pelo volume em litros. No exemplo, o pack custa R$ 60,00 entregue e as quatro latas avulsas custam R$ 54,00 entregues. Confira se a loja tem as quatro unidades disponíveis para o seu CEP.' },
+      { title: 'Confira o conteúdo de packs mistos', text: 'Liste os rótulos e volumes do pack. O preço médio por litro serve para comparar o custo total, mas inclua na decisão quais cervejas você quer e quantas unidades de cada uma estão no kit.' },
+    ],
+    links: [
+      { path: '/cervejas', title: 'Buscar rótulos para comparar' },
+      { path: '/guias/como-comparar-preco-de-cerveja', title: 'Entender o preço por litro' },
+      { path: '/guias/como-conferir-estoque-e-frete', title: 'Conferir estoque e frete' },
     ],
   },
   {
@@ -56,6 +82,7 @@ export const guides: Guide[] = [
     sections: [
       { title: 'Separe identidade e embalagem', text: 'Cervejaria, rótulo e edição identificam a cerveja. Lata, garrafa e volume descrevem sua apresentação. Anote os dois conjuntos de dados para encontrar a oferta que corresponde ao produto que você procura.' },
       { title: 'Preste atenção nas variantes', text: 'Termos como safra, envelhecimento, colaboração e ingredientes podem distinguir edições. Uma diferença no teor alcoólico pede conferência na ficha da loja e no rótulo antes de reunir avaliações ou comparar preços.' },
+      { title: 'Confira se as duas lojas oferecem a mesma apresentação', text: 'Compare o volume por unidade, o tipo de embalagem e a quantidade anunciada. Uma lata de 473 ml e um pack com quatro latas de 473 ml são apresentações diferentes. Se a descrição e a foto divergirem, confirme os dados com a loja antes de usar a oferta na comparação.' },
       { title: 'Leia a avaliação junto com a origem', text: 'Uma nota é mais útil quando aponta para a ficha do mesmo produto. Confira o link, a cervejaria e a edição. Na Rota, uma nota só aparece quando a correspondência foi confirmada.' },
     ],
   },

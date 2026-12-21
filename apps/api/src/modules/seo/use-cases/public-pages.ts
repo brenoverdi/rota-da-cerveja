@@ -185,10 +185,12 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
   const guide = guides.find(item => item.slug === id);
   if (!guide) return;
   const path = '/guias/' + id;
+  const publishedOn = guide.publishedOn ?? '2026-12-17';
+  const formattedDate = publishedOn.split('-').reverse().join('/');
   return {
     path, title: guide.title, description: guide.description, guide: 'article',
     image: { path: guide.image, alt: '' },
-    body: '<p class="source">Equipe Rota da Cerveja · Atualizado em 17/12/2026</p>' +
+    body: '<p class="source">Equipe Rota da Cerveja · <time datetime="' + publishedOn + '">' + formattedDate + '</time></p>' +
       '<figure class="guide-figure"><figcaption>' + escapeHtml(guide.summary.title) + '</figcaption><dl>' +
       guide.summary.entries.map(({ term, value }) => '<div><dt>' + escapeHtml(term) + '</dt><dd>' +
         escapeHtml(value) + '</dd></div>').join('') + '</dl></figure>' +
@@ -197,7 +199,7 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
       '<section class="guide-related" aria-labelledby="guide-related-title"><h2 id="guide-related-title">Continue a consulta</h2>' +
       linkList(guide.links) + '</section>',
     structured: origin ? [{ '@type': 'Article', headline: guide.title, description: guide.description,
-      author: { '@type': 'Organization', name: 'Rota da Cerveja' }, datePublished: '2026-12-17', url: origin + path }] : undefined,
+      author: { '@type': 'Organization', name: 'Rota da Cerveja' }, datePublished: publishedOn, url: origin + path }] : undefined,
   };
 }
 
@@ -211,5 +213,5 @@ export function sitemapPaths(data: SeoCatalog) {
     ...data.entries.map(entry => entry.path),
     ...[...data.styles, ...data.stores, ...data.breweries].filter(row => row.entries.length >= 2).map(row => row.path),
   ] : [];
-  return [...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
+  return ['/', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
 }
