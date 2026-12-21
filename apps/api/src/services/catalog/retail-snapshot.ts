@@ -1,3 +1,4 @@
+import { consolidateLabels } from './consolidate-labels';
 import { catalogDigest } from './catalog-release';
 import { recoverSnapshot } from './snapshot-safety';
 import { isIndividualBeer, readBeerMetadata, repairRetailText } from '../catalog-adapters/beer-metadata';
@@ -35,7 +36,7 @@ export type RetailLabel = {
   indexedAt: string;
   imageUrl?: string;
   rating?: Pick<Review, 'beerId' | 'source' | 'score' | 'count' | 'checkedOn' | 'verifiedAt' | 'statusUntappd' | 'needsReview'>;
-  presentations: { id: string; volumeMl: number | null; container: string | null; offers: RetailOffer[] }[];
+  presentations: { id: string; aliasIds?: string[]; volumeMl: number | null; container: string | null; offers: RetailOffer[] }[];
 };
 
 const dataDirectory = resolve(__dirname, '../../../../web/src/data');
@@ -57,8 +58,17 @@ function isStoreOffer(value: IndexedOffer, listing: string) {
   }
 }
 
+// Years, numbered batches and alcohol-free variants cannot inherit a generic page's score.
+function editionKey(title: string) {
+  const tokens = searchText(title).match(/\b(?:19|20)\d{2}\b|#\s*\d+|\b(?:batch|lote|safra|edicao|vintage|release)\s+\d+\b/g) ?? [];
+  return tokens.map(x => x.replace(/^(?:safra|vintage|edicao)\s+(?=\d{4}$)/, '').replace(/\s/g, '')).sort().join('|');
+}
+
 function exactReview(offer: IndexedOffer, review?: Review) {
   if (!review) return;
+  if (typeof review.beerName !== 'string' || editionKey(offer.name) !== editionKey(review.beerName)) return;
+  if (/\b(?:sem alcool|zero alcool|alcohol free|non alcoholic)\b/.test(searchText(offer.name)) &&
+      !/\b(?:sem alcool|zero alcool|alcohol free|non alcoholic|0[.,]0)\b/.test(searchText(review.beerName))) return;
   const importedStatus = review.statusUntappd === 'confirmada' || review.statusUntappd === 'revisao';
   const imageMatches = typeof review.offerImageUrl === 'string'
     ? review.offerImageUrl === offer.imageUrl
@@ -97,6 +107,7 @@ function packaging(title: string) {
 
 export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<string, Review>, discovered: Record<string, Review> = {}, metadata: Record<string, RetailMetadataObservation> = {}) {
   const labels = new Map<string, RetailLabel>();
+  const isolated = new Set<string>();
   const ratingIds = new Map<string, Set<number>>();
   if (snapshot.schemaVersion !== 2 || !Array.isArray(snapshot.stores) || !Number.isFinite(Date.parse(snapshot.collectedAt))) return [];
   for (const source of publicCatalogSources) {
@@ -113,6 +124,8 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
         exactReview(raw, reviews[url]) ?? exactReview(raw, discovered[url]);
       const identityReview = review && review.statusUntappd !== 'revisao' && !review.needsReview ? review : undefined;
       const id = stableId(known?.id ?? (identityReview ? 'untappd:' + identityReview.beerId : 'offer:' + url));
+      // If the shop changed a reviewed photo or title, require a fresh binding before consolidation.
+      if ((entry && !known) || (!review && (reviews[url] || discovered[url]))) isolated.add(id);
       const edition = (identityReview?.beerName ?? name).match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
       const indexedAt = raw.indexedAt ?? snapshot.collectedAt;
       // Reparse previously collected titles too, without rewriting the retailer's evidence.
@@ -170,7 +183,19 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       presentation.offers.sort((a, b) => roles[a.stock] - roles[b.stock] || a.price - b.price);
     }
   }
-  return [...labels.values()];
+  // Check membership by object identity, so losing one listing and duplicating another also fails.
+  const input = [...labels.values()];
+  const expected = new Set(input.flatMap(x => x.presentations.flatMap(p => p.offers)));
+  const result = consolidateLabels(input, isolated);
+  for (const label of result) {
+    for (const pack of label.presentations) {
+      for (const offer of pack.offers) {
+        if (!expected.delete(offer)) throw new Error('Oferta duplicada na consolidação.');
+      }
+    }
+  }
+  if (expected.size) throw new Error('Oferta ausente após consolidação.');
+  return result;
 }
 
 function catalogFiles() {
@@ -238,7 +263,13 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
         (!activeOnly || currentStock(offer, now, store.checkedAt ?? snapshot.collectedAt))),
     })),
   };
-  const labels = visibleSnapshot ? groupRetailOffers(visibleSnapshot, reviews, discovered.matches, { ...discovered.metadata, ...reviewedMetadata }) : [];
+  // A brewery-only correction must not erase the ABV or style collected for this exact offer.
+  const metadata = { ...discovered.metadata };
+  for (const [url, entry] of Object.entries(reviewedMetadata)) {
+    const previous = metadata[url];
+    metadata[url] = previous && previous.fingerprint === entry.fingerprint ? { ...previous, ...entry } : entry;
+  }
+  const labels = visibleSnapshot ? groupRetailOffers(visibleSnapshot, reviews, discovered.matches, metadata) : [];
   const shopsWithOffers = new Set<string>();
   for (const label of labels) {
     const offers = label.presentations.flatMap(presentation => presentation.offers);

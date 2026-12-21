@@ -4,7 +4,7 @@ process.env.ROTA_CATALOG_REDIS_URL = process.env.REDIS_URL || process.env.KV_URL
 const production = process.env.VERCEL_ENV === 'production'
 process.env.FRONTEND_URL = production ? 'https://www.rotadacerveja.beer' : 'https://' + process.env.VERCEL_URL
 process.env.ROTA_PUBLIC_URL = process.env.FRONTEND_URL
-process.env.EMAIL_FROM ||= 'Rota da Cerveja <onboarding@resend.dev>'
+process.env.EMAIL_FROM ||= production ? 'Rota da Cerveja <conta@rotadacerveja.beer>' : 'Rota da Cerveja <onboarding@resend.dev>'
 // Never serve a sandbox checkout to customers or use live billing on a preview.
 const allowedKey = production ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/
 if (!allowedKey.test(process.env.ROTA_STRIPE_SECRET_KEY || '') ||

@@ -8,7 +8,7 @@ type Item = { labelId: string; presentationId?: string };
 const subtotal = (items: { cents: number }[]) => items.reduce((total, item) => total + item.cents, 0);
 
 function offersFor(label: RetailLabel, shopId?: string, presentationId?: string) {
-  return label.presentations.filter(item => !presentationId || item.id === presentationId)
+  return label.presentations.filter(item => !presentationId || item.id === presentationId || item.aliasIds?.includes(presentationId))
     .flatMap(presentation => presentation.offers.filter(offer => offer.stock === 'in_stock' && (!shopId || offer.shopId === shopId))
       .map(offer => ({
         labelId: label.id, name: label.name, brewery: label.brewery, style: label.style,

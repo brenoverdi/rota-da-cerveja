@@ -70,8 +70,9 @@ function breweryName(value: string) {
 }
 
 export function identifyRetailBeer(title: string, declaredBrewery?: string | null, style?: string | null) {
-  const plain = title.trim().replace(/^(?:cerveja|chopp)\s+(?:artesana{1,2}l\s+)?/i, '').replace(/^growler(?:\s+pet)?\s+/i, '');
-  const retailTitle = packageStrength(plain)?.title ?? plain;
+  const plain = title.trim().replace(/^cj\.\s*/i, '').replace(/^lata\s+(?=cerveja\s)/i, '').replace(/^(?:cerveja|chopp)\s+(?:artesana{1,2}l\s+)?/i, '').replace(/^growler(?:\s+pet)?\s+/i, '');
+  const retailTitle = (packageStrength(plain)?.title ?? plain)
+    .replace(/\s+(?:lt|gfa|ln|longneck)\s+(?=\d+\s*ml\b)/i, ' ');
   // Some shops put the producer after the package size. Use this only for known producers.
   const tail = /(?:\d+\s*(?:ml|cl|l))\s*[-–—]\s*(.+)$/i.exec(retailTitle);
   const knownTail = tail && spellings.find(({ alias }) => matches(tail[1].trim(), alias));
