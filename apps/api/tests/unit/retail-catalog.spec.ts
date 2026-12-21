@@ -1,3 +1,4 @@
+import { retailProductPhoto } from '../../src/services/catalog/retail-product-photo';
 import { createHash } from 'node:crypto';
 import { ratingCoverage, ratingCoverageByShop, ratingGap } from '../../src/modules/backoffice/use-cases/rating-coverage';
 import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises';
@@ -245,4 +246,26 @@ it('fills only missing metadata while the observed offer identity is still curre
 it('repairs Latin-1 mojibake without changing valid titles or edition numbers', () => {
   expect(repairRetailText('ImigraÃ§Ã£o Export 2026')).toBe('Imigração Export 2026');
   expect(repairRetailText('Capitão 2025')).toBe('Capitão 2025');
+});
+
+it('rejects store and generic artwork while retaining an alternate photo of the same reviewed label', () => {
+  const logo = 'https://assets.betalabs.net/fit-in/256x256/production/gratcellars/extra_fields/74/phpbheuC71788534831.png';
+  expect(retailProductPhoto(logo)).toBeUndefined();
+  expect(retailProductPhoto('https://cdn.example.com/images/sem-imagem.jpg')).toBeUndefined();
+  expect(retailProductPhoto(publicCatalogSources.find(shop => shop.id === 'beer-club-store')!.logoUrl)).toBeUndefined();
+  const actualPhoto = 'https://shop.example/215-large_default/hazy-ipa.jpg';
+  expect(retailProductPhoto(actualPhoto)).toBe(actualPhoto);
+
+  const changed = structuredClone(snapshot);
+  const a = changed.stores[0].offers[0];
+  const b = changed.stores[1].offers[0];
+  a.imageUrl = logo;
+  b.imageUrl = actualPhoto;
+  const [label, extra] = groupRetailOffers(changed, {
+    [a.url]: { ...review, offerName: a.name, offerImageUrl: a.imageUrl },
+    [b.url]: { ...review, offerName: b.name, offerImageUrl: b.imageUrl },
+  });
+  expect(extra).toBeUndefined();
+  expect(label.imageUrl).toBe(actualPhoto);
+  expect(label.presentations.flatMap(p => p.offers).map(o => o.imageUrl)).toContain(logo);
 });

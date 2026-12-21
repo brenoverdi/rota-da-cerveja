@@ -1,4 +1,5 @@
 import { consolidateLabels } from './consolidate-labels';
+import { retailProductPhoto } from './retail-product-photo';
 import { catalogDigest } from './catalog-release';
 import { recoverSnapshot } from './snapshot-safety';
 import { isIndividualBeer, readBeerMetadata, repairRetailText } from '../catalog-adapters/beer-metadata';
@@ -118,11 +119,7 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       if (source.id === 'mamae-bebidas' && /-(?:cx|caixa|c-0?\d{1,2})(?:-|$)/i.test(raw.url)) continue;
       if (!isStoreOffer(raw, source.listing) || !isIndividualBeer(raw.name)) continue;
       const { url, name, imageUrl } = raw;
-      // This BETALABS asset is the GRAT Cellars logo, attached to unrelated products.
-      // Keep the original URL in source evidence and use only product images on the label.
-      const sharedStoreLogo = source.id === 'cellars' &&
-        /^https:\/\/assets\.betalabs\.net\/(?:[^?#]*\/)?production\/gratcellars\/extra_fields\/74\/phpbheuC71788534831\.png(?:[?#]|$)/i.test(imageUrl ?? '');
-      const productImageUrl = sharedStoreLogo ? undefined : imageUrl;
+      const productImageUrl = retailProductPhoto(imageUrl);
       const entry = reviewedOffers.get(url);
       const known = entry && !entry.offer.comparisonExcluded && name === entry.offer.name && imageUrl === entry.offer.imageUrl ? entry.label : undefined;
       const review = entry?.offer.comparisonExcluded ? undefined :
