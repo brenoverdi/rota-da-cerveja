@@ -118,6 +118,11 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       if (source.id === 'mamae-bebidas' && /-(?:cx|caixa|c-0?\d{1,2})(?:-|$)/i.test(raw.url)) continue;
       if (!isStoreOffer(raw, source.listing) || !isIndividualBeer(raw.name)) continue;
       const { url, name, imageUrl } = raw;
+      // This BETALABS asset is the GRAT Cellars logo, attached to unrelated products.
+      // Keep the original URL in source evidence and use only product images on the label.
+      const sharedStoreLogo = source.id === 'cellars' &&
+        /^https:\/\/assets\.betalabs\.net\/(?:[^?#]*\/)?production\/gratcellars\/extra_fields\/74\/phpbheuC71788534831\.png(?:[?#]|$)/i.test(imageUrl ?? '');
+      const productImageUrl = sharedStoreLogo ? undefined : imageUrl;
       const entry = reviewedOffers.get(url);
       const known = entry && !entry.offer.comparisonExcluded && name === entry.offer.name && imageUrl === entry.offer.imageUrl ? entry.label : undefined;
       const review = entry?.offer.comparisonExcluded ? undefined :
@@ -144,10 +149,11 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
         id,
         ...identifyRetailBeer(repairRetailText(identityReview?.beerName ?? known?.name ?? name),
           repairRetailText(identityReview?.brewery ?? known?.brewery ?? (raw.brewery === source.name ? undefined : raw.brewery) ?? textBrewery ?? '') || undefined, style),
-        edition, imageUrl, style,
+        edition, imageUrl: productImageUrl, style,
         abv: known?.abv ?? identityReview?.abv ?? raw.abv ?? derived.abv ?? strength ?? null,
         indexedAt, presentations: [],
       };
+      label.imageUrl ??= productImageUrl;
       if (!labels.has(id)) labels.set(id, label);
       const previousId = retailOfferLabelId(url);
       if (previousId !== id) {
