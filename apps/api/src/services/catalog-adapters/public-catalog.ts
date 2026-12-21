@@ -1,3 +1,4 @@
+import { retailProductPhoto } from '../catalog/retail-product-photo';
 import { repairRetailText } from './beer-metadata';
 import { load, type CheerioAPI } from 'cheerio';
 import { completeCatalogScopes, type CatalogSource } from './retailer-sources';
@@ -13,6 +14,7 @@ export interface CatalogProduct {
   sourceType?: 'affiliate_feed' | 'partner_api' | 'manual' | 'public_html';
   name: string;
   imageUrl?: string;
+  productPhotoUrl?: string;
   price: number;
   stock: Stock;
   url: string;
@@ -333,6 +335,16 @@ export function readCatalogProduct(html: string, url: URL, format?: CatalogSourc
     ?? (isCanonicalProduct && (format === 'cervejabox' || format === 'vtex-classic') ? $('#image-main').attr('src') : undefined)
     ?? (typeof schemaImage === 'string' ? schemaImage : undefined);
   const imageUrl = image ? httpsPhoto(image, url) : undefined;
+  // Some pages provide a storefront logo before the product's actual image.
+  // Keep the original value separate so prior evidence for this offer stays comparable.
+  const gallery = url.hostname === 'www.gratcellars.com.br'
+    ? $('meta[property="og:image"][content]').map((_, tag) => $(tag).attr('content')).get()
+      .filter(candidate => candidate.startsWith('https://assets.betalabs.net/production/gratcellars/item-images/'))
+    : [];
+  const selectedPhoto = [imageUrl, schemaImage, ...(new Set(gallery).size === 1 ? gallery : [])]
+    .flatMap(candidate => typeof candidate === 'string' ? [retailProductPhoto(httpsPhoto(candidate, url))] : [])
+    .find(Boolean);
+  const productPhotoUrl = selectedPhoto && selectedPhoto !== imageUrl ? selectedPhoto : undefined;
   // Read only the current product's description. Related cards often carry different ABVs and prices.
   const specification = $('[itemprop="description"], #descricao, #descricao-produto, .js-product-description, .product__description, .product-description, .productDescription, .productPage__short-description').first();
   const specificationText = specification.find('script, style').remove().end()
@@ -369,7 +381,7 @@ export function readCatalogProduct(html: string, url: URL, format?: CatalogSourc
     ? new Date(start).toISOString() : undefined;
   return {
     name, price, stock, url: url.href, ...details,
-    ...(imageUrl && { imageUrl }), ...(brewery && { brewery }),
+    ...(imageUrl && { imageUrl }), ...(productPhotoUrl && { productPhotoUrl }), ...(brewery && { brewery }),
     ...(Number.isFinite(regularPrice) && regularPrice > price && { regularPrice }),
     ...(saleStartsAt && { saleStartsAt }),
   };

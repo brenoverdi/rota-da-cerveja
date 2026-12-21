@@ -74,7 +74,8 @@ export function reconcileOffers(old: RetailStore | undefined, incoming: IndexedO
     if (prior.observedAt && prior.observedAt > (offer.observedAt ?? startedAt)) return prior;
     if (prior.name !== offer.name) return offer;
     return { ...offer, abv: offer.abv ?? prior.abv, style: offer.style ?? prior.style,
-      brewery: offer.brewery ?? prior.brewery, imageUrl: offer.imageUrl ?? prior.imageUrl };
+      brewery: offer.brewery ?? prior.brewery, imageUrl: offer.imageUrl ?? prior.imageUrl,
+      productPhotoUrl: offer.productPhotoUrl ?? prior.productPhotoUrl };
   });
   for (const prior of unseen.values()) {
     const retained = { ...prior, observedAt: prior.observedAt ?? old?.checkedAt ?? old?.startedAt };

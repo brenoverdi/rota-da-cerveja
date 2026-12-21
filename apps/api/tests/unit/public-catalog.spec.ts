@@ -261,3 +261,20 @@ describe('public catalog', () => {
     expect(readCatalogProduct(html.replace('por unidade</small>', 'por caixa</small>'), url, 'imigrantes')).toBeUndefined();
   });
 });
+
+
+it('collects the gallery photo for a GRAT Cellars product whose first OG image is the storefront logo', () => {
+  const product = new URL('https://www.gratcellars.com.br/cerveja-obolon-svitle-500ml');
+  const logo = 'https://assets.betalabs.net/fit-in/512x512/production/gratcellars/extra_fields/74/phpbheuC71788534831.png';
+  const picture = 'https://assets.betalabs.net/production/gratcellars/item-images/obolon.jpg';
+  const result = readCatalogProduct(`
+    <h1>Cerveja Obolon Svitle 500ml</h1>
+    <meta property="og:image" content="${logo}">
+    <meta property="og:image" content="${picture}">
+    <script type="application/ld+json">
+      {"@type":"Product","name":"Cerveja Obolon Svitle 500ml","url":"${product}",
+       "offers":{"@type":"Offer","url":"${product}","price":"25","priceCurrency":"BRL","availability":"https://schema.org/InStock"}}
+    </script>
+  `, product);
+  expect(result).toMatchObject({ imageUrl: logo, productPhotoUrl: picture, price: 25, stock: 'in_stock' });
+});

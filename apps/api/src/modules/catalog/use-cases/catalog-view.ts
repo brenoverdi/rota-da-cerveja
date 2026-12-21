@@ -78,7 +78,7 @@ export async function listRetailLabels(filters: RetailFilters, page?: number, pr
   const scope = inputs.blocks.map(({ kind, targetId }) => kind + ':' + targetId).sort();
   const query = searchText(filters.query).replace(/\s+/g, ' ');
   let deadline = Infinity;
-  return cachedRetailSearch(["offers-v5-reviewed-photos", premium, revision, scope, inputs.corrections, { ...filters, query }, page],
+  return cachedRetailSearch(["offers-v6-source-photos", premium, revision, scope, inputs.corrections, { ...filters, query }, page],
     () => buildRetailList(filters, premium, page, inputs, value => { deadline = value; }), () => deadline);
 }
 
