@@ -9,7 +9,7 @@ it('keeps the catalog discoverable before Vue starts and protects it with the ag
   expect(home).toContain('data-age-check');
   expect(home).toContain('property="og:image"');
   expect(home).toContain('"@type":"WebSite"');
-  for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias']) {
+  for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias', 'premium']) {
     expect(home).toContain('href="/' + path + '"');
   }
 });
@@ -85,18 +85,50 @@ it('lists and links the pack comparison guide with its own publication date', ()
   expect(article).toContain('"datePublished":"2026-12-21"');
 });
 
-it('routes crawler files to the API and scopes the production noindex header', () => {
+it('serves Premium with its own crawlable metadata before Vue starts', () => {
+  const premium = readFileSync(new URL('../../../web/premium.html', import.meta.url), 'utf8');
+  const canonical = 'https://www.rotadacerveja.beer/premium';
+  expect(premium).toContain('data-age-check');
+  expect(premium).toContain('<title>Rota Premium | Rota da Cerveja</title>');
+  expect(premium).toContain('name="description" content="Compare o preço');
+  expect(premium).toContain('property="og:url" content="' + canonical + '"');
+  expect(premium).toContain('rel="canonical" href="' + canonical + '"');
+  expect(premium).toContain('src="/src/main.js"');
+  expect(premium).not.toContain('noindex');
+  const paths = sitemapPaths({ labels: [], entries: [], stores: [], styles: [], breweries: [], isFresh: () => false });
+  expect(paths.filter(path => path === '/premium')).toHaveLength(1);
+});
+
+it('keeps Vue deep links and private headers without rewriting unknown pages to a 200 response', () => {
   const config = JSON.parse(readFileSync(new URL('../../../../vercel.json', import.meta.url), 'utf8')) as {
     rewrites: { source: string; destination: string }[];
     headers: { source: string; headers: { key: string; value: string }[] }[];
   };
-  const fallback = config.rewrites.findIndex(({ source }) => source === '/:path*');
-  expect(fallback).toBeGreaterThan(-1);
+  const destination = (path: string) => config.rewrites.find(({ source }) => {
+    const pattern = source.replace(/\/:path\*/g, '(?:/.*)?').replace(/:\w+/g, '[^/]+');
+    return new RegExp('^' + pattern + '$').test(path);
+  })?.destination;
   for (const source of ['/robots.txt', '/sitemap.xml']) {
-    expect(config.rewrites.slice(0, fallback)).toContainEqual({ source, destination: '/api/index' });
+    expect(destination(source)).toBe('/api/index');
   }
-  expect(config.headers).toContainEqual({
-    source: '/(api|conta|backoffice|login|register|verify-email|ir|demo|acesso-restrito)(/.*)?',
-    headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
-  });
+  for (const path of ['/catalogo', '/demo/catalog', '/search', '/login', '/register', '/verify-email',
+    '/favorites', '/lists', '/lists/exemplo', '/festivals', '/festivals/1', '/breweries', '/conta',
+    '/backoffice', '/activity', '/ir/rotulo/oferta']) {
+    expect(destination(path), path).toBe('/index.html');
+  }
+  expect(destination('/premium')).toBe('/premium.html');
+  for (const path of ['/rota-inexistente-seo', '/conta/inexistente', '/ir/incompleto', '/premium/foo', '/lists/1/2']) {
+    expect(destination(path), path).toBeUndefined();
+  }
+  const errorPage = readFileSync(new URL('../../../web/public/404.html', import.meta.url), 'utf8');
+  expect(errorPage).toContain('noindex, follow');
+  expect(errorPage).not.toContain('rel="canonical"');
+  const noindex = (path: string) => config.headers.some(({ source, headers }) =>
+    new RegExp('^' + source + '$').test(path) && headers.some(h => h.key === 'X-Robots-Tag' && h.value === 'noindex'));
+  for (const path of ['/conta', '/backoffice', '/login', '/verify-email', '/lists/2', '/api/health', '/ir/1/2', '/demo/catalog']) {
+    expect(noindex(path), path).toBe(true);
+  }
+  for (const path of ['/', '/premium', '/guias', '/cervejas', '/lojas', '/cervejarias', '/estilos']) {
+    expect(noindex(path), path).toBe(false);
+  }
 });

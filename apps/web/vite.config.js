@@ -26,6 +26,12 @@ export default defineConfig({
     }
   },
   build: {
+    rollupOptions: {
+      input: {
+        catalog: resolve(__dirname, 'index.html'),
+        premium: resolve(__dirname, 'premium.html'),
+      },
+    },
     outDir: 'dist',
     assetsDir: 'assets',
     sourcemap: false

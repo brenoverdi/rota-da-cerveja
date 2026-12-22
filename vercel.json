@@ -49,13 +49,29 @@
       "destination": "/api/index"
     },
     {
-      "source": "/:path*",
+      "source": "/premium",
+      "destination": "/premium.html"
+    },
+    {
+      "source": "/(catalogo|search|login|register|verify-email|favorites|lists|festivals|breweries|conta|backoffice|activity)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/demo/catalog",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(lists|festivals)/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ir/:label/:offer",
       "destination": "/index.html"
     }
   ],
   "headers": [
     {
-      "source": "/(api|conta|backoffice|login|register|verify-email|ir|demo|acesso-restrito)(/.*)?",
+      "source": "/(api|conta|backoffice|login|register|verify-email|ir|demo|acesso-restrito|search|favorites|lists|activity)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",

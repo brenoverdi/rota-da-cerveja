@@ -6,6 +6,12 @@ process.env.FRONTEND_URL = production ? 'https://www.rotadacerveja.beer' : 'http
 process.env.ROTA_PUBLIC_URL = process.env.FRONTEND_URL
 process.env.EMAIL_FROM ||= production ? 'Rota da Cerveja <conta@rotadacerveja.beer>' : 'Rota da Cerveja <onboarding@resend.dev>'
 // Never serve a sandbox checkout to customers or use live billing on a preview.
+// The original variables are shared with Preview. Switch the live pair together,
+// without having to replace either of the sandbox credentials during activation.
+if (production && ('ROTA_STRIPE_LIVE_SECRET_KEY' in process.env || 'ROTA_STRIPE_LIVE_PRICE_ID' in process.env)) {
+  process.env.ROTA_STRIPE_SECRET_KEY = process.env.ROTA_STRIPE_LIVE_SECRET_KEY || ''
+  process.env.ROTA_STRIPE_PRICE_ID = process.env.ROTA_STRIPE_LIVE_PRICE_ID || ''
+}
 const allowedKey = production ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/
 if (!allowedKey.test(process.env.ROTA_STRIPE_SECRET_KEY || '') ||
     (production && !process.env.ROTA_STRIPE_WEBHOOK_SECRET?.startsWith('whsec_'))) {

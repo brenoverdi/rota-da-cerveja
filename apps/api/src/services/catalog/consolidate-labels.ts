@@ -14,10 +14,15 @@ function recipe(title: string, brewery: string) {
     .replace(/\b(?:lata|garrafa|long\s*neck|gfa|lt|ln)\b/g, ' ')
     .replace(/\(((?:19|20)\d{2}|sem gluten|sem alcool)\)/g, '$1')
     .replace(/[\s–—-]+/g, ' ').trim();
-  const brand = brewery.replace(/[\s–—-]+/g, ' ');
-  if (clean.endsWith(' (' + brand + ')')) return clean.slice(0, -brand.length - 3);
-  if (clean.startsWith(brand + ' ')) return clean.slice(brand.length + 1);
-  if (clean.endsWith(' ' + brand)) return clean.slice(0, -brand.length - 1);
+  // Match a full producer at one edge only. Keep the rest, including collaborations and recipe qualifiers.
+  const brands = brewery === 'imigracao' && imigracaoSeries.test(clean)
+    ? ['imigracao 1824', '1824 imigracao', 'imigracao']
+    : producerNames.get(brewery) ?? [brewery.replace(/[\s–—-]+/g, ' ')];
+  for (const brand of brands) {
+    if (clean.endsWith(' (' + brand + ')')) return clean.slice(0, -brand.length - 3);
+    if (clean.startsWith(brand + ' ')) return clean.slice(brand.length + 1);
+    if (clean.endsWith(' ' + brand)) return clean.slice(0, -brand.length - 1);
+  }
   return clean;
 }
 
@@ -51,8 +56,28 @@ const breweryAliases = new Map([
     'zev', 'octopus', 'araucaria'].map(name => ['cervejaria ' + name, name] as const),
   ['mafiosa cervejaria', 'mafiosa'], ['tarin cervejaria', 'tarin'], ['2cabecas', '2 cabecas'],
   ['cerveja barbarella', 'barbarella'],
+  ['spartacus brewing', 'spartacus'], ['infected brewing', 'infected'],
+  ['infected brewing co', 'infected'], ['infected brewing co.', 'infected'],
+  ['brouwerij de halve maan', 'de halve maan'], ['brooklyn brewery', 'brooklyn'],
+  ['seasons craft brewery', 'seasons'], ['molinarius brewing co.', 'molinarius'],
+  ['greenhouse brewery', 'greenhouse'], ['green house', 'greenhouse'],
+  ["fuller's", 'fullers'], ['all beers conspiracy', 'all beers'],
+  ['delirium - huyghe brewery', 'huyghe'], ['schlenkerla ("heller-brau" trum)', 'schlenkerla'],
+  ['aecht schlenkerla', 'schlenkerla'], ['dum cervejaria', 'dum'],
 ]);
-const breweryKey = (name: string) => breweryAliases.get(normalize(name)) ?? normalize(name);
+// Keep the 1824 marker outside the reviewed ranges. Imperial Stout and Export have conflicting metadata.
+const imigracaoSeries = /\b(?:lambic|lager zero carbo|pilsen premium)\b/;
+function breweryKey(label: RetailLabel) {
+  const producer = normalize(label.brewery ?? '');
+  if ((producer === '1824 imigracao' || producer === 'imigracao 1824') && imigracaoSeries.test(normalize(label.name))) return 'imigracao';
+  return breweryAliases.get(producer) ?? producer;
+}
+const producerNames = new Map<string, string[]>();
+for (const [alias, producer] of breweryAliases) {
+  const names = producerNames.get(producer) ?? [producer];
+  names.push(alias.replace(/[\s–—-]+/g, ' '));
+  producerNames.set(producer, names.sort((a, b) => b.length - a.length));
+}
 
 // Product 64371 explicitly lists 5.6%. Other packs have a different or unknown strength.
 export function reviewedPunkStrength(offer: Pick<RetailOffer, 'url' | 'name'>) {
@@ -85,31 +110,52 @@ function reviewedIdentity(label: RetailLabel) {
     untappdQuery: 'Plzeňský Prazdroj Pilsner Urquell',
     style: label.style === 'Pilsen' ? 'Pilsner - Czech / Bohemian' : label.style };
 }
-const styleDescriptors = new Set(['ipa', 'session ipa', 'double neipa', 'double hazy ipa', 'hazy ipa', 'neipa', 'new england ipa']);
-const recipeName = (label: RetailLabel) => normalize(label.name).replace(/[\s–—-]+/g, ' ');
+const styleDescriptors = new Map([
+  ...['ipa', 'session ipa', 'double hazy ipa', 'hazy ipa', 'american ipa', 'west coast ipa', 'double west coast ipa',
+    'double ipa', 'triple hazy ipa', 'imperial stout', 'american pale ale', 'doppelbock'].map(style => [style, style] as const),
+  ['neipa', 'hazy ipa'], ['new england ipa', 'hazy ipa'], ['double neipa', 'double hazy ipa'],
+  ['double ne ipa', 'double hazy ipa'], ['double new england ipa', 'double hazy ipa'],
+  ['triple new england ipa', 'triple hazy ipa'], ['triple neipa', 'triple hazy ipa'],
+  ['dipa', 'double ipa'], ['apa', 'american pale ale'],
+]);
+// A style is redundant only when the listing itself independently declares that exact style.
+function withoutStyle(text: string, family: string) {
+  for (const [descriptor, style] of styleDescriptors) {
+    if (family === style && text.endsWith(' ' + descriptor)) return text.slice(0, -descriptor.length - 1);
+  }
+  return text;
+}
+function recipeName(label: RetailLabel, text: string) {
+  const name = normalize(text).replace(/[\s–—-]+/g, ' ');
+  if (label.abv === 8.5 && label.style && styleKey(label.style) === 'doppelbock' && breweryKey(label) === 'escafandrista') {
+    return name.replace(/^doppel ganger(?= doppelbock$|$)/, 'doppelganger');
+  }
+  return name;
+}
 
 // Compare already compatible groups. Never infer a missing strength or style from the other group.
 function equivalentRecipe(group: RetailLabel[], isolated: Set<string>) {
   const first = group[0];
   if (!first.brewery) return first.id;
-  const brewery = breweryKey(first.brewery);
-  const name = recipeName(first);
+  const brewery = breweryKey(first);
   const abv = group.find(x => x.abv != null)?.abv;
   const style = group.find(x => x.style)?.style;
-  if (!name || abv == null || !style) return first.id;
+  if (abv == null || !style) return first.id;
   const family = styleKey(style);
+  const name = withoutStyle(recipeName(first, first.name), family);
+  if (!name) return first.id;
   for (const label of group) {
-    if (isolated.has(label.id) || recipeName(label) !== name ||
+    if (isolated.has(label.id) || withoutStyle(recipeName(label, label.name), family) !== name ||
         (label.abv != null && label.abv !== abv) || (label.style && styleKey(label.style) !== family)) return first.id;
     for (const pack of label.presentations) for (const offer of pack.offers) {
       if (offer.discoveryExcluded || (offer.abv != null && offer.abv !== abv)) return first.id;
-      const raw = recipe(offer.name, brewery);
+      const raw = recipeName(label, recipe(offer.name, brewery));
       if (raw === name) continue;
       if (!raw.startsWith(name + ' ')) return first.id;
       const suffix = raw.slice(name.length + 1);
       const descriptor = suffix.endsWith(' ' + brewery) ? suffix.slice(0, -brewery.length - 1) : suffix;
       // Only a declared style can trail the full label. Keep ingredients, years and batch numbers.
-      if (!styleDescriptors.has(descriptor) || descriptor.replace(/\b(?:neipa|new england ipa)$/, 'hazy ipa') !== family) return first.id;
+      if (styleDescriptors.get(descriptor) !== family) return first.id;
     }
   }
   return JSON.stringify([brewery, name, first.edition, abv, family]);
@@ -136,7 +182,7 @@ export function consolidateLabels(labels: RetailLabel[], isolated = new Set<stri
     if (!label.brewery || isolated.has(label.id)) return label.id;
     // Both 5.4% and 5.6% are sold under this name. A stock change must not assign an unknown pack to either.
     if (label.brewery === 'BrewDog' && label.name === 'Punk IPA' && label.abv == null) return label.id;
-    const brewery = breweryKey(label.brewery);
+    const brewery = breweryKey(label);
     const offers = label.presentations.flatMap(p => p.offers);
     if (offers.some(o => o.discoveryExcluded)) return label.id;
     const raw = new Set(offers.map(o => recipe(o.name, brewery)));

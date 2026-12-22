@@ -141,6 +141,40 @@ it('matches reviewed producer spellings with the same full recipe, strength and 
   expect(result[0].presentations.flatMap(p => p.offers.map(o => o.id)).sort()).toEqual(['a', 'b']);
 });
 
+it('recognizes full producer aliases at either edge without swallowing release numbers or collaboration names', () => {
+  const left = () => ({ ...label('a', 'Churros (2026) – Tarin Cervejaria', 8),
+    name: 'Churros (2026) - Tarin Cervejaria', brewery: 'Tarin', edition: '2026', style: 'Double IPA' });
+  const right = (name = 'Tarin Churros - 2026') => ({ ...label('b', name, 8),
+    name: 'Churros (2026)', brewery: 'Tarin Cervejaria', edition: '2026', style: 'Double IPA' });
+  expect(consolidateLabels([left(), right()])).toHaveLength(1);
+  for (const suffix of [' #2', ' com cacau', ' + Octopus', ' TDH', ' Sem Glúten']) {
+    expect(consolidateLabels([left(), right('Tarin Churros - 2026' + suffix)])).toHaveLength(2);
+  }
+  const lambic = (id: string, name: string) => ({ ...label(id,name,5.5), brewery: 'Imigração', style: 'Lambic' });
+  expect(consolidateLabels([lambic('a','Imigração 1824 Hibiscus Lambic 375ml'), lambic('b','Imigração Hibiscus Lambic 375ml'),
+    lambic('c','1824 Imigração Hibiscus Lambic 375ml'), lambic('d','Imigração Hibiscus Lambic 2024 375ml')])).toHaveLength(2);
+  const stout = (id: string, marker: string) => ({ ...label(id, 'Imigração ' + marker + 'Imperial Stout 500ml', 9.6),
+    name: marker + 'Imperial Stout', brewery: 'Imigração', style: 'Imperial Stout' });
+  expect(consolidateLabels([stout('a',''), stout('b','1824 ')])).toHaveLength(2);
+});
+
+it('keeps ingredients and both versions when reducing an explicit matching style suffix', () => {
+  const beer = (id: string, suffix: string, abv: number | null = 12) => ({
+    ...label(id, 'Haunted The Abyss' + suffix + ' Lata 350ml', abv), name: 'The Abyss' + suffix, brewery: 'Haunted', style: 'Imperial Stout',
+  });
+  expect(consolidateLabels([beer('a',''), beer('b',' Imperial Stout')])).toHaveLength(1);
+  expect(consolidateLabels([beer('a',''), beer('b',' Imperial Stout', null)])).toHaveLength(2);
+  expect(consolidateLabels([beer('a',''), beer('b',' Imperial Stout', 11.5)])).toHaveLength(2);
+  for (const suffix of [' Coffee Imperial Stout', ' Imperial Stout com Café', ' #01 Imperial Stout', ' 2026 Imperial Stout']) {
+    expect(consolidateLabels([beer('a',''), beer('b', suffix)])).toHaveLength(2);
+  }
+  const doppel = (id: string, name: string, brewery = 'Escafandrista') => ({
+    ...label(id, name + ' 473ml', 8.5), name, brewery, style: 'Doppelbock',
+  });
+  expect(consolidateLabels([doppel('a', 'Doppel Ganger Doppelbock'), doppel('b', 'Doppelganger')])).toHaveLength(1);
+  expect(consolidateLabels([doppel('a', 'Doppel Ganger', 'Outro'), doppel('b', 'Doppelganger', 'Outro')])).toHaveLength(2);
+});
+
 it('recognizes the explicit style suffix without erasing unverified variants', () => {
   const first = () => ({ ...label('a', 'Cerveja Casa - Teste', 8.6), style: 'Double Hazy IPA' });
   const second = (variant = '') => ({ ...label('b', 'Casa Teste ' + variant + ' Double NEIPA 473ml', 8.6), style: 'Double Hazy IPA' });

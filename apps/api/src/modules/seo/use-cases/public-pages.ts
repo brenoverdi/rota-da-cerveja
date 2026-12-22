@@ -141,7 +141,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
       (label.rating?.score != null && !label.rating.needsReview && label.rating.statusUntappd !== 'revisao' ? '<p>Fonte: Untappd ' +
         '<a href="' + escapeHtml(label.rating.source) + '" target="_blank" rel="noopener noreferrer">' +
         escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
-      '<p><a class="action" href="/catalogo?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
+      '<p><a class="action" href="/?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
     indexable,
     structured: indexable && breadcrumbs ? [
       { '@type': 'BreadcrumbList', itemListElement: breadcrumbs },
@@ -250,5 +250,5 @@ export function sitemapPaths(data: SeoCatalog) {
     ...data.entries.map(entry => entry.path),
     ...[...data.styles, ...data.stores, ...data.breweries].filter(row => row.path !== pendingBrewery && row.entries.length >= 2).map(row => row.path),
   ] : [];
-  return ['/', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
+  return ['/', '/premium', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
 }

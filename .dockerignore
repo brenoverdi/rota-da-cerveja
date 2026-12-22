@@ -12,6 +12,7 @@
 !apps/web/package.json
 !apps/web/package-lock.json
 !apps/web/index.html
+!apps/web/premium.html
 !apps/web/vite.config.js
 !apps/web/postcss.config.js
 !apps/web/tailwind.config.js

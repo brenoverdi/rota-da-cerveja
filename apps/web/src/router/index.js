@@ -1,5 +1,8 @@
+import { nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import catalogHtml from '../../index.html?raw'
+import premiumHtml from '../../premium.html?raw'
 
 // Views
 
@@ -21,7 +24,7 @@ const Backoffice = () => import('../views/Backoffice.vue')
 
 const routes = [
   { path: '/ir/:label/:offer', component: () => import('../views/VisitStore.vue'), meta: { public: true, demo: true } },
-  { path: '/', alias: ['/catalogo', '/demo/catalog'], name: 'RetailCatalog', component: CatalogDemo, meta: { public: true, demo: true } },
+  { path: '/', alias: ['/catalogo', '/demo/catalog', '/index.html'], name: 'RetailCatalog', component: CatalogDemo, meta: { public: true, demo: true } },
   { path: '/search', name: 'Search', component: Search },
   { path: '/login', name: 'Login', component: Login, meta: { guest: true } },
   { path: '/register', name: 'Register', component: Register, meta: { guest: true } },
@@ -32,7 +35,7 @@ const routes = [
   { path: '/festivals', name: 'Festivals', component: Festivals, meta: { public: true } },
   { path: '/festivals/:id', name: 'FestivalDetail', component: FestivalDetail, meta: { public: true } },
   { path: '/breweries', name: 'BreweryMap', component: BreweryMap, meta: { public: true } },
-  { path: '/premium', name: 'Premium', component: Premium, meta: { public: true, demo: true } },
+  { path: '/premium', alias: '/premium.html', name: 'Premium', component: Premium, meta: { public: true, demo: true } },
   { path: '/conta', name: 'Account', component: Account, meta: { public: true, demo: true } },
   { path: '/backoffice', name: 'Backoffice', component: Backoffice, meta: { demo: true } },
   { path: '/activity', name: 'Activity', component: Activity },
@@ -64,9 +67,27 @@ router.beforeEach((to) => {
   }
 })
 
-router.afterEach(to => {
-  const canonical = document.querySelector('link[rel="canonical"]')
-  if (canonical) canonical.href = new URL(to.name === 'RetailCatalog' ? '/' : to.path, location.origin).href
+// Reuse the initial HTML metadata on SPA transitions. Never copy scripts or user input.
+const publicPages = new Map([['RetailCatalog', catalogHtml], ['Premium', premiumHtml]])
+router.afterEach(async (to, from, failure) => {
+  if (failure) return
+  const canonical = document.head.querySelector('link[rel="canonical"]')
+  const html = publicPages.get(to.name)
+  if (!html) {
+    if (canonical) canonical.href = new URL(to.path, location.origin).href
+    return
+  }
+  if (to.name === from.name) return
+  // Wait for the previous view to finish restoring its title.
+  await nextTick()
+  const { head } = new DOMParser().parseFromString(html, 'text/html')
+  document.title = head.querySelector('title').textContent
+  if (canonical) canonical.href = head.querySelector('link[rel="canonical"]').href
+  for (const selector of ['name="description"', 'property="og:title"', 'property="og:description"',
+    'property="og:url"', 'property="og:image"', 'property="og:image:alt"']) {
+    const tag = 'meta[' + selector + ']'
+    document.head.querySelector(tag).content = head.querySelector(tag).content
+  }
 })
 
 export default router
