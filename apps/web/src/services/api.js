@@ -142,11 +142,11 @@ class ApiService {
   }
 
   getRetailCatalog(page = 1) {
-    return this.request('/catalog?' + new URLSearchParams({ page }))
+    return this.request('/catalog?' + new URLSearchParams({ page, cards: '1' }))
   }
 
   searchRetailCatalog(filters) {
-    return this.request('/catalog/search', { method: 'POST', body: JSON.stringify(filters) })
+    return this.request('/catalog/search?cards=1', { method: 'POST', body: JSON.stringify(filters) })
   }
 
   getRetailArrivals() {

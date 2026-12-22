@@ -71,18 +71,32 @@ const sorters: Record<RetailFilters['sort'], (a: Summary, b: Summary) => number>
 const distinctText = (values: (string | null)[]) =>
   [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
-export async function listRetailLabels(filters: RetailFilters, page?: number, premium = false) {
-  if (!process.env.ROTA_CATALOG_REDIS_URL) return { results: await buildRetailList(filters, premium, page), cache: 'BYPASS' as const };
+// Group only the visible search results, after filtering and before pagination.
+// Each version keeps its own price, detail ID, rating, photo and wishlist action.
+export function catalogCards<T extends Pick<RetailLabel, 'id' | 'name' | 'brewery'>>(labels: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const label of labels) {
+    const key = label.brewery?.trim() && label.name.trim()
+      ? JSON.stringify([searchText(label.brewery), searchText(label.name)]) : label.id;
+    const group = groups.get(key);
+    if (group) group.push(label);
+    else groups.set(key, [label]);
+  }
+  return Array.from(groups.values(), ([first, ...others]) => others.length ? { ...first, otherEditions: others } : first);
+}
+
+export async function listRetailLabels(filters: RetailFilters, page?: number, premium = false, cards = false) {
+  if (!process.env.ROTA_CATALOG_REDIS_URL) return { results: await buildRetailList(filters, premium, page, cards), cache: 'BYPASS' as const };
   const [inputs, revision] = await Promise.all([readRetailCatalogInputs(), retailCatalogRevision()]);
   // The key changes when an import or moderation decision publishes, even during the midnight scan.
   const scope = inputs.blocks.map(({ kind, targetId }) => kind + ':' + targetId).sort();
   const query = searchText(filters.query).replace(/\s+/g, ' ');
   let deadline = Infinity;
-  return cachedRetailSearch(["offers-v7-reviewed", premium, revision, scope, inputs.corrections, { ...filters, query }, page],
-    () => buildRetailList(filters, premium, page, inputs, value => { deadline = value; }), () => deadline);
+  return cachedRetailSearch(["offers-v8-editions", premium, revision, scope, inputs.corrections, { ...filters, query }, page, cards],
+    () => buildRetailList(filters, premium, page, cards, inputs, value => { deadline = value; }), () => deadline);
 }
 
-async function buildRetailList(filters: RetailFilters, premium: boolean, page?: number, inputs?: Awaited<ReturnType<typeof readRetailCatalogInputs>>, expires?: (time: number) => void) {
+async function buildRetailList(filters: RetailFilters, premium: boolean, page?: number, cards = false, inputs?: Awaited<ReturnType<typeof readRetailCatalogInputs>>, expires?: (time: number) => void) {
   const { query, shopId, sort, brewery, style, stock, minPrice, maxPrice, minAbv, maxAbv, volumeMl, ratingMin, addedDays, deals } = filters;
   const { labels, shops, collectedAt } = await (inputs ? readRetailCatalog(inputs.blocks, true, Date.now(), false, inputs.corrections) : readPublicRetailCatalog());
   // The result count and facets also depend on offers beyond the current page.
@@ -122,10 +136,12 @@ async function buildRetailList(filters: RetailFilters, premium: boolean, page?: 
     styles: distinctText(labels.map(label => label.style)),
     volumes: [...new Set(labels.flatMap(label => label.presentations.flatMap(item => item.volumeMl ?? [])))].sort((a, b) => a - b),
   };
-  const selectedPage = page === undefined ? undefined : Math.min(page, Math.max(1, Math.ceil(filtered.length / previewCount)));
+  const items = cards ? catalogCards(filtered) : filtered;
+  const selectedPage = page === undefined ? undefined : Math.min(page, Math.max(1, Math.ceil(items.length / previewCount)));
   const start = selectedPage === undefined ? 0 : (selectedPage - 1) * previewCount;
   return { collectedAt, shops, facets, total: filtered.length, page: selectedPage, pageSize: previewCount,
-    labels: selectedPage === undefined ? filtered : filtered.slice(start, start + previewCount) };
+    ...(cards && { cardCount: items.length }),
+    labels: selectedPage === undefined ? items : items.slice(start, start + previewCount) };
 }
 
 export async function retailArrivals(shopIds: string[], since: string, following?: Map<string, string>) {

@@ -1,7 +1,7 @@
 import { packageStrength } from '../catalog-adapters/beer-metadata';
-import type { RetailLabel } from './retail-snapshot';
+import type { RetailLabel, RetailOffer } from './retail-snapshot';
 
-const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
 
 // Use the original titles. Display names may omit a fruit, vintage or batch.
 function recipe(title: string, brewery: string) {
@@ -9,11 +9,13 @@ function recipe(title: string, brewery: string) {
   const clean = normalize(declared && declared.abv > 0 ? declared.title : title)
     .replace(/\s+[-–—]\s+somente (?:para )?porto alegre$/, '')
     .replace(/!+(?=\s|$)/g, '')
-    .replace(/^(?:lata\s+)?(?:cj\.\s*|cerveja\s+(?:(?:artesanal|brasileira|belga|alema|inglesa|dinamarquesa)\s+)?)/, '')
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ml|cl|litros?|l)\b/g, ' ')
+    .replace(/^(?:lata\s+)?(?:cj\.\s*|cerveja\s+(?:(?:artesanal|brasileira|belga|alema|inglesa|dinamarquesa|escocesa|tcheca)\s+)?)/, '')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ml|cl|litros?|l)\b\.?/g, ' ')
     .replace(/\b(?:lata|garrafa|long\s*neck|gfa|lt|ln)\b/g, ' ')
+    .replace(/\(((?:19|20)\d{2}|sem gluten|sem alcool)\)/g, '$1')
     .replace(/[\s–—-]+/g, ' ').trim();
   const brand = brewery.replace(/[\s–—-]+/g, ' ');
+  if (clean.endsWith(' (' + brand + ')')) return clean.slice(0, -brand.length - 3);
   if (clean.startsWith(brand + ' ')) return clean.slice(brand.length + 1);
   if (clean.endsWith(' ' + brand)) return clean.slice(0, -brand.length - 1);
   return clean;
@@ -45,7 +47,44 @@ const breweryAliases = new Map([
   ['cervejaria dortmund', 'dortmund'], ['cervejaria dadiva', 'dadiva'],
   ['cervejaria invicta', 'invicta'], ['la birra cervejaria', 'la birra'],
   ['salvador brewing co.', 'salvador'],
+  ...['imigracao', 'campinas', 'hipnose', 'schornstein', 'vinil', 'juan caloto', 'blumenau', 'everbrew',
+    'zev', 'octopus', 'araucaria'].map(name => ['cervejaria ' + name, name] as const),
+  ['mafiosa cervejaria', 'mafiosa'], ['tarin cervejaria', 'tarin'], ['2cabecas', '2 cabecas'],
+  ['cerveja barbarella', 'barbarella'],
 ]);
+const breweryKey = (name: string) => breweryAliases.get(normalize(name)) ?? normalize(name);
+
+// Product 64371 explicitly lists 5.6%. Other packs have a different or unknown strength.
+export function reviewedPunkStrength(offer: Pick<RetailOffer, 'url' | 'name'>) {
+  if (offer.name === 'Cerveja BrewDog Punk IPA Lata 330ml' &&
+    offer.url === 'https://www.clubedomalte.com.br/produto/cerveja-brewdog-punk-ipa-lata-330ml-64371') return 5.6;
+}
+
+// Correct only the display identity. Preserve the exact source records and fingerprints for audit.
+const urquellProducers = new Set(['urquell', 'pilsner urquell', 'plzensky prazdroj', 'sabmiller - plzensky prazdroj']);
+function reviewedIdentity(label: RetailLabel) {
+  if (!label.brewery || label.edition) return label;
+  const producer = normalize(label.brewery);
+  const offers = label.presentations.flatMap(p => p.offers);
+  if (!offers.length || offers.some(o => o.discoveryExcluded)) return label;
+  const [offer] = offers;
+  if (producer === 'brewdog' && offers.every(o => recipe(o.name, producer) === 'punk ipa')) {
+    return { ...label, name: 'Punk IPA', brewery: 'BrewDog', untappdQuery: 'BrewDog Punk IPA',
+      abv: label.abv ?? (offers.length === 1 ? offer.abv ?? reviewedPunkStrength(offer) : null) ?? null };
+  }
+  if (normalize(label.name) !== 'pilsner urquell' || !offers.every(o => recipe(o.name, '') === 'pilsner urquell')) return label;
+  // Hop Door's brand field disagrees with its own product description. The brewery confirms 4.4%.
+  // https://www.prazdroj.cz/en/znacka/pilsner-urquell
+  const hopDoor = offers.length === 1 && producer === 'dadiva' && offer.name === 'Cerveja - Pilsner Urquell' &&
+    offer.url === 'https://www.hopdoor.com.br/por-cervejaria/cerveja-pilsner-urquell' && offer.abv === 4.4;
+  if (!hopDoor && !urquellProducers.has(producer)) return label;
+  const bierbrau = offers.length === 1 && producer === 'urquell' && offer.name === 'PILSNER URQUELL Lata 473ML' &&
+    offer.url === 'https://www.bierbrau.com.br/cervejas/pilsner-urquell-lt-473ml-1740' && offer.abv === 8.2 && label.abv === 8.2;
+  if (!bierbrau && label.abv !== 4.4) return label;
+  return { ...label, name: 'Pilsner Urquell', brewery: 'Plzeňský Prazdroj', abv: 4.4,
+    untappdQuery: 'Plzeňský Prazdroj Pilsner Urquell',
+    style: label.style === 'Pilsen' ? 'Pilsner - Czech / Bohemian' : label.style };
+}
 const styleDescriptors = new Set(['ipa', 'session ipa', 'double neipa', 'double hazy ipa', 'hazy ipa', 'neipa', 'new england ipa']);
 const recipeName = (label: RetailLabel) => normalize(label.name).replace(/[\s–—-]+/g, ' ');
 
@@ -53,8 +92,7 @@ const recipeName = (label: RetailLabel) => normalize(label.name).replace(/[\s–
 function equivalentRecipe(group: RetailLabel[], isolated: Set<string>) {
   const first = group[0];
   if (!first.brewery) return first.id;
-  const original = normalize(first.brewery);
-  const brewery = breweryAliases.get(original) ?? original;
+  const brewery = breweryKey(first.brewery);
   const name = recipeName(first);
   const abv = group.find(x => x.abv != null)?.abv;
   const style = group.find(x => x.style)?.style;
@@ -94,9 +132,11 @@ function compatible(group: RetailLabel[]) {
 }
 
 export function consolidateLabels(labels: RetailLabel[], isolated = new Set<string>()) {
-  const groups = bucket(labels, label => {
+  const groups = bucket(labels.map(label => isolated.has(label.id) ? label : reviewedIdentity(label)), label => {
     if (!label.brewery || isolated.has(label.id)) return label.id;
-    const brewery = normalize(label.brewery);
+    // Both 5.4% and 5.6% are sold under this name. A stock change must not assign an unknown pack to either.
+    if (label.brewery === 'BrewDog' && label.name === 'Punk IPA' && label.abv == null) return label.id;
+    const brewery = breweryKey(label.brewery);
     const offers = label.presentations.flatMap(p => p.offers);
     if (offers.some(o => o.discoveryExcluded)) return label.id;
     const raw = new Set(offers.map(o => recipe(o.name, brewery)));
@@ -113,7 +153,8 @@ export function consolidateLabels(labels: RetailLabel[], isolated = new Set<stri
     // A provisional URL stays in the source file for review. It cannot confer a score on a new shop.
     const verified = group.find(x => x.rating && !provisional(x))?.rating;
     const mixed = group.some(provisional) && group.some(x => !x.rating);
-    const [main, ...others] = group.sort((a, b) => Number(!!b.rating) - Number(!!a.rating) || a.id.localeCompare(b.id));
+    const rank = (x: RetailLabel) => x.rating ? provisional(x) ? 1 : 2 : 0;
+    const [main, ...others] = group.sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id));
     const aliases = new Set(main.aliasIds);
     for (const other of others) {
       aliases.add(other.id);

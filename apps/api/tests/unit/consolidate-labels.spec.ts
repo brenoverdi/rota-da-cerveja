@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { consolidateLabels } from '../../src/services/catalog/consolidate-labels';
-import type { RetailLabel, RetailOffer } from '../../src/services/catalog/retail-snapshot';
+import { groupRetailOffers, type RetailLabel, type RetailOffer } from '../../src/services/catalog/retail-snapshot';
+import { publicCatalogSources } from '../../src/services/catalog-adapters/retailer-sources';
 
 function label(id: string, name: string, abv: number | null = 5): RetailLabel {
   const offer = { id, name, stock: 'in_stock', price: 12 } as RetailOffer;
@@ -24,6 +25,93 @@ it('keeps every offer and package alias, regardless of retailer syntax', () => {
 
 it('does not bridge conflicting strengths using an unknown one', () => {
   expect(consolidateLabels([4.6, null, 3.8].map((v,i) => label(String(i), 'Casa Teste', v)))).toHaveLength(3);
+});
+
+it('recognizes the same producer at either end of a retail title without bridging Punk IPA editions', () => {
+  const nono = () => ({ ...label('nono', 'Cerveja Escocesa BrewDog Punk IPA Lata 500ml', 5.4),
+    name: 'Escocesa BrewDog Punk IPA', brewery: 'BrewDog' });
+  const bier = () => ({ ...label('bier', 'PUNK IPA (BREWDOG) Lata 335ML', null),
+    name: 'Punk IPA (Brewdog)', brewery: 'Brewdog' });
+  const merged = consolidateLabels([nono(), { ...bier(), abv: 5.4 }]);
+  expect(merged).toHaveLength(1);
+  expect(merged[0]).toMatchObject({ name: 'Punk IPA', brewery: 'BrewDog', abv: 5.4 });
+  const unknown = consolidateLabels([nono(), bier()]);
+  expect(unknown).toHaveLength(2);
+  expect(unknown.find(l => l.id === 'bier')).toMatchObject({ name: 'Punk IPA', brewery: 'BrewDog', abv: null });
+  expect(consolidateLabels([nono(), bier(), { ...label('old', 'Brewdog Punk IPA Lt 330ml', 5.6),
+    brewery: 'BrewDog', name: 'Punk IPA' }])).toHaveLength(3);
+  for (const variant of ['(Manga)', '(BrewDog 2024)', 'Sem Álcool', 'Batch 2', '#1']) {
+    const b = { ...bier(), abv: 5.4 };
+    b.presentations[0].offers[0].name = 'BrewDog Punk IPA ' + variant;
+    expect(consolidateLabels([nono(), b])).toHaveLength(2);
+  }
+});
+
+it('matches only Pilsner Urquell under the reviewed producer names and preserves the verified rating', () => {
+  const rating = { beerId: 37936, source: 'https://untappd.com/beer/37936', score: 3.38, count: 100, checkedOn: '2026-12-22' };
+  const beer = (id: string, brewery: string, abv = 4.4) => ({
+    ...label(id, 'PILSNER URQUELL Lata 473ML', abv), brewery, name: 'Pilsner Urquell', style: 'Pilsen',
+  });
+  const confirmed = () => ({ ...beer('c', 'Plzeňský Prazdroj'), style: 'Pilsner - Czech / Bohemian', rating });
+  const provisional = { ...beer('a', 'Urquell'), rating: { ...rating, score: 4.11, needsReview: true, checkedOn: '2026-12-23' } };
+  const result = consolidateLabels([provisional, beer('b', 'Pilsner Urquell'), confirmed()]);
+  expect(result).toHaveLength(1);
+  expect(result[0]).toMatchObject({ id: 'c', brewery: 'Plzeňský Prazdroj', rating });
+  expect(result[0].aliasIds?.sort()).toEqual(['a', 'b']);
+  expect(consolidateLabels([confirmed(), beer('d', 'Urquell', 8.2)])).toHaveLength(2);
+  expect(consolidateLabels([confirmed(), beer('e', 'Outro')])).toHaveLength(2);
+  expect(consolidateLabels([confirmed(), { ...beer('f', 'Urquell'), edition: '2026' }])).toHaveLength(2);
+  expect(consolidateLabels([confirmed(), beer('g', 'Urquell')], new Set(['g']))).toHaveLength(2);
+});
+
+it('uses the strength listed by Clube do Malte only for the exact Punk IPA listing with no ABV', () => {
+  const url = 'https://www.clubedomalte.com.br/produto/cerveja-brewdog-punk-ipa-lata-330ml-64371';
+  const beer = (id: string, abv: number | null, link = url) => {
+    const l = { ...label(id, 'Cerveja BrewDog Punk IPA Lata 330ml', abv), brewery: 'BrewDog', name: 'Punk IPA' };
+    l.presentations[0].offers[0].url = link;
+    return l;
+  };
+  const result = consolidateLabels([beer('a', null), beer('b', 5.6, 'b'), beer('c', 5.4, 'c'), beer('d', null, 'd')]);
+  expect(result).toHaveLength(3);
+  expect(result.find(l => l.id === 'a')).toMatchObject({ abv: 5.6, aliasIds: ['b'] });
+  expect(result.find(l => l.id === 'd')?.abv).toBeNull();
+  expect(consolidateLabels([beer('e', 5.4)])[0].abv).toBe(5.4);
+});
+
+it('cannot infer the edition of the Bierbrau listing from the Untappd candidate itself', () => {
+  const url = 'https://www.bierbrau.com.br/cervejas/punk-ipa-brewdog-lt-335ml-2390';
+  const shop = publicCatalogSources.find(s => new URL(s.listing).origin === new URL(url).origin)!;
+  const offer = { name: 'PUNK IPA (BREWDOG) Lata 335ML', url, brewery: 'BREWDOG', price: 43, stock: 'in_stock' as const };
+  const snapshot = { schemaVersion: 2, collectedAt: '2026-12-22T00:00:00Z',
+    stores: [{ name: shop.name, listing: shop.listing, offers: [offer] }] };
+  const candidate = { beerId: 5702, beerName: 'Punk IPA', brewery: 'BrewDog', source: 'https://untappd.com/beer/5702',
+    score: 3.7, count: 100, checkedOn: '2026-12-22', statusUntappd: 'confirmada' as const, offerName: offer.name, abv: 5.4 };
+  const [unconfirmed] = groupRetailOffers(snapshot, {}, { [url]: candidate });
+  expect(unconfirmed).toMatchObject({ name: 'Punk IPA', abv: null, rating: { needsReview: true, statusUntappd: 'revisao' } });
+  const [confirmed] = groupRetailOffers({ ...snapshot,
+    stores: [{ ...snapshot.stores[0], offers: [{ ...offer, abv: 5.4 }] }] }, {}, { [url]: candidate });
+  expect(confirmed).toMatchObject({ name: 'Punk IPA', abv: 5.4, rating: { statusUntappd: 'confirmada' } });
+});
+
+it('limits the Urquell corrections to the two reviewed listings and keeps the original evidence', () => {
+  const listing = (id: string, name: string, brewery: string, abv: number, url: string) => {
+    const l = { ...label(id, name, abv), name: 'Pilsner Urquell', brewery, style: 'Pilsen' };
+    Object.assign(l.presentations[0].offers[0], { url, abv, sourceFingerprint: id });
+    return l;
+  };
+  const bier = 'https://www.bierbrau.com.br/cervejas/pilsner-urquell-lt-473ml-1740';
+  const hop = 'https://www.hopdoor.com.br/por-cervejaria/cerveja-pilsner-urquell';
+  const original = listing('a', 'PILSNER URQUELL Lata 473ML', 'Urquell', 8.2, bier);
+  const result = consolidateLabels([original, listing('b', 'Cerveja - Pilsner Urquell', 'Dádiva', 4.4, hop)]);
+  expect(result).toHaveLength(1);
+  expect(result[0]).toMatchObject({ brewery: 'Plzeňský Prazdroj', abv: 4.4 });
+  expect(result[0].presentations[0].offers[0]).toMatchObject({ url: bier, abv: 8.2, sourceFingerprint: 'a' });
+  for (const other of [
+    listing('c', 'PILSNER URQUELL Lata 473ML', 'Urquell', 8.2, bier + '-other'),
+    listing('d', 'PILSNER URQUELL Lata 473ML', 'Urquell', 6.0, bier),
+    listing('e', 'PILSNER URQUELL #2 Lata 473ML', 'Urquell', 8.2, bier),
+    listing('f', 'Cerveja - Pilsner Urquell', 'Dádiva', 4.4, hop + '-other'),
+  ]) expect(consolidateLabels([other])[0]).toBe(other);
 });
 
 it('keeps recipe markers even when the display name is the same', () => {

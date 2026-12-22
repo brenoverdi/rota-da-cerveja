@@ -6,8 +6,13 @@ html[data-age-check] body > :not(dialog.rota-policy) {display:none!important}
 .rota-policy a,.rota-policy button {color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .rota-policy p {margin:10px 0 16px}
 .rota-policy nav {display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:center}
-footer.rota-policy {padding:32px 18px;text-align:center;background:#17392d;color:#fff9e9;font-size:15px}
-footer.rota-policy button {background:none;border:0;font:inherit}
+footer.rota-policy {width:100%;margin:0;padding:28px 18px 20px;text-align:center;background:#17392d;color:#fff9e9;font-size:15px}
+footer.rota-policy p {margin:0 auto 8px;max-width:90ch;text-wrap:balance;color:inherit}
+footer.rota-policy nav {margin-top:12px;gap:0 24px}
+footer.rota-policy nav > * {display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+footer.rota-policy button {background:none;border:0;padding:0;font:inherit}
+footer.rota-policy :is(a,button):focus-visible {outline:2px solid #f4d492;outline-offset:3px}
+@media (max-width:540px) {footer.rota-policy nav {flex-direction:column}}
 dialog.rota-policy,aside.rota-policy {border:1px solid #d5dacd;border-radius:20px;padding:clamp(20px,4vw,36px);background:#fffdf6;box-shadow:0 12px 64px #071d1630}
 dialog.rota-policy {width:min(440px,93vw);margin:auto;text-align:center}
 dialog.rota-policy::backdrop {background:radial-gradient(ellipse at top,#2c5748,#102e24)}

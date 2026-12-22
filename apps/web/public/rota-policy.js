@@ -14,7 +14,15 @@
     document.body.append(node)
     return node
   }
-  const footer = element('footer', '<strong>Beba com moderação</strong> · Venda e consumo proibidos para menores de 18 anos<p>A Rota da Cerveja compara preços. Não vendemos bebidas. A compra é concluída na loja escolhida.</p><nav><a href="/termos-de-uso">Termos de Uso</a><a href="/politica-de-privacidade">Política de Privacidade</a><button type="button">Configurar cookies</button></nav>')
+  const footer = element('footer', `
+    <p><strong>Beba com moderação</strong> · Venda e consumo proibidos para menores de 18 anos</p>
+    <p>A Rota da Cerveja compara preços. Não vendemos bebidas. A compra é concluída na loja escolhida.</p>
+    <nav aria-label="Contato e políticas">
+      <a href="mailto:contato@rotadacerveja.beer">contato@rotadacerveja.beer</a>
+      <a href="/termos-de-uso">Termos de Uso</a>
+      <a href="/politica-de-privacidade">Política de Privacidade</a>
+      <button type="button">Configurar cookies</button>
+    </nav>`)
   if (path === '/acesso-restrito') { footer.remove(); return }
   function cookies() {
     if (document.getElementById('rota-consent')) return

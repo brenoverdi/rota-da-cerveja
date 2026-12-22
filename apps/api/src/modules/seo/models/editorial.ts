@@ -29,7 +29,6 @@ export const guides: Guide[] = [
       { path: '/guias/diferenca-ipa-neipa-double-ipa', title: 'Como o amargor muda entre as IPAs' },
       { path: '/guias/german-pils-ou-munich-helles', title: 'Compare Pils e Helles' },
       { path: '/estilos/ipa', title: 'Consultar fichas de IPA' },
-      { path: 'https://www.craftbeer.com/craft-beer-muses/beer-ibus-fact-fiction-misconceptions', title: 'CraftBeer.com · Como se mede o IBU' },
     ],
   },
   {
@@ -48,8 +47,7 @@ export const guides: Guide[] = [
     links: [
       { path: '/cervejas', title: 'Ver cervejas por rótulo' },
       { path: '/guias/como-identificar-edicao-de-cerveja', title: 'Conferir a receita e a edição' },
-      { path: 'https://www.bjcp.org/style/2021/10/10A/', title: 'BJCP · Weissbier' },
-      { path: 'https://www.bjcp.org/style/2021/24/24A/', title: 'BJCP · Witbier' },
+      { path: '/guias/german-pils-ou-munich-helles', title: 'Distinguir Pils de Helles' },
     ],
   },
   {
@@ -68,8 +66,7 @@ export const guides: Guide[] = [
     links: [
       { path: '/estilos/stout', title: 'Ver as Stouts da Rota' },
       { path: '/guias/como-comparar-preco-de-cerveja', title: 'Calcular o preço por litro' },
-      { path: 'https://www.bjcp.org/style/2021/15/15B/', title: 'BJCP · Irish Stout' },
-      { path: 'https://www.bjcp.org/style/2021/13/13C/', title: 'BJCP · English Porter' },
+      { path: '/guias/como-identificar-edicao-de-cerveja', title: 'Reconhecer uma edição especial' },
     ],
   },
   {
@@ -88,8 +85,7 @@ export const guides: Guide[] = [
     links: [
       { path: '/estilos/pilsen', title: 'Consultar cervejas Pilsen' },
       { path: '/guias/o-que-e-ibu-na-cerveja', title: 'Entender a escala de amargor' },
-      { path: 'https://www.bjcp.org/style/2021/5/5D/', title: 'BJCP · German Pils' },
-      { path: 'https://www.bjcp.org/style/2021/4/4A/', title: 'BJCP · Munich Helles' },
+      { path: '/guias/weiss-e-witbier-diferencas', title: 'Comparar Weissbier e Witbier' },
     ],
   },
   {
@@ -109,7 +105,7 @@ export const guides: Guide[] = [
     links: [
       { path: '/guias/como-identificar-edicao-de-cerveja', title: 'Identificar safras e variantes' },
       { path: '/estilos/sour', title: 'Explorar o estilo Sour' },
-      { path: 'https://help.untappd.com/hc/en-us/articles/360034136372-How-are-ratings-determined-on-Untappd', title: 'Untappd · Cálculo das avaliações' },
+      { path: '/cervejas', title: 'Consultar fichas de rótulos' },
     ],
   },
   {
@@ -219,8 +215,7 @@ export const guides: Guide[] = [
     links: [
       { path: '/estilos/ipa', title: 'Ver IPAs no catálogo' },
       { path: '/guias/o-que-e-ibu-na-cerveja', title: 'O que significa IBU?' },
-      { path: 'https://www.bjcp.org/style/2021/21/', title: 'BJCP · American IPA e Hazy IPA' },
-      { path: 'https://www.bjcp.org/style/2021/22/', title: 'BJCP · Double IPA' },
+      { path: '/guias/como-ler-nota-untappd', title: 'Interpretar a nota do Untappd' },
     ],
     sections: [
       { title: 'Comece pela American IPA', text: 'A American IPA tem caráter de lúpulo marcado e amargor perceptível. O aroma varia com a receita e pode lembrar frutas cítricas, frutas tropicais ou resina.' },

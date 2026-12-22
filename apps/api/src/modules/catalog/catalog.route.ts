@@ -42,7 +42,7 @@ router.use('/catalog', verifyMiddleware.optionalAuth, (_req: Request, res: Respo
 router.get('/catalog', async (req, res) => {
   const page = pageNumber.parse(req.query.page);
   const quota = await checkCatalogAccess(req, false);
-  const { results, cache } = await listRetailLabels(retailFilters.parse({}), page, quota.premium);
+  const { results, cache } = await listRetailLabels(retailFilters.parse({}), page, quota.premium, req.query.cards === '1');
   res.set('X-Catalog-Cache', cache);
   res.json({ ...results, quota });
 });
@@ -58,7 +58,7 @@ router.post('/catalog/search', async (req, res) => {
   }
   const quota = await checkCatalogAccess(req, true);
   if (denyExhausted(res, quota)) return;
-  const { results, cache } = await listRetailLabels(input, undefined, quota.premium);
+  const { results, cache } = await listRetailLabels(input, undefined, quota.premium, req.query.cards === '1');
   res.set('X-Catalog-Cache', cache);
   res.json({ ...results, quota });
 });

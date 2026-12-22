@@ -24,10 +24,24 @@ const { preferences, panel, arrivals, unread, alertIssue, canNotify, save, follo
 const results = ref({ labels: [], shops: [], total: 0, pageSize: 12 })
 const page = ref(1)
 const searched = ref(false)
-const totalPages = computed(() => Math.max(1, Math.ceil(results.value.total / results.value.pageSize)))
-const displayedLabels = computed(() => searched.value
+const totalPages = computed(() => Math.max(1, Math.ceil((results.value.cardCount ?? results.value.total) / results.value.pageSize)))
+const displayedCards = computed(() => searched.value
   ? results.value.labels.slice((page.value - 1) * results.value.pageSize, page.value * results.value.pageSize)
   : results.value.labels)
+const selectedEditions = ref({})
+const displayedLabels = computed(() => displayedCards.value.map(card => {
+  if (!card.otherEditions?.length) return card
+  const editions = [card, ...card.otherEditions]
+  const selected = editions.find(item => item.id === selectedEditions.value[card.id]) ?? card
+  return { ...selected, cardId: card.id, editions }
+}))
+
+function editionName(item, editions) {
+  const strength = item.abv != null ? abvFormat.format(item.abv) + '% ABV' : 'Teor a confirmar'
+  const ambiguous = editions.some(other => other.id !== item.id && other.abv === item.abv && other.edition === item.edition)
+  return [item.edition, strength, ambiguous && item.volumeMl ? item.volumeMl + ' ml' : null,
+    ambiguous ? item.shops[0]?.name : null].filter(Boolean).join(' · ')
+}
 const detail = ref(null)
 
 const query = ref('')
@@ -433,9 +447,9 @@ onUnmounted(() => {
           <p v-if="coverageNote" class="muted filter-notice" role="status">{{ coverageNote }}</p>
           <p v-if="loading && !results.labels.length" class="empty" role="status">Carregando cervejas…</p>
           <div v-if="results.labels.length" class="beer-grid" :aria-busy="loading">
-            <article v-for="label in displayedLabels" :key="label.id" class="beer-card">
+            <article v-for="label in displayedLabels" :key="label.cardId ?? label.id" class="beer-card">
               <div class="beer-image">
-                <BeerPhoto :src="label.imageUrl" width="240" height="240" loading="lazy" />
+                <BeerPhoto :key="label.id" :src="label.imageUrl" width="240" height="240" loading="lazy" />
                 <button
 v-if="premium" type="button" class="heart-button" :aria-pressed="savedIds.has(label.id)"
                   :aria-label="(savedIds.has(label.id) ? 'Remover ' : 'Salvar ') + label.name + ' na wishlist'" @click="save(label)">
@@ -445,6 +459,14 @@ v-if="premium" type="button" class="heart-button" :aria-pressed="savedIds.has(la
               <div class="beer-copy">
                 <p v-if="label.brewery" class="brewer">{{ label.brewery }}</p>
                 <h3>{{ label.name }}</h3>
+                <label v-if="label.editions" class="edition-picker">
+                  {{ label.editions.length }} versões · Escolha a sua
+                  <select :value="label.id" @change="selectedEditions[label.cardId] = $event.target.value">
+                    <option v-for="edition in label.editions" :key="edition.id" :value="edition.id">
+                      {{ editionName(edition, label.editions) }}
+                    </option>
+                  </select>
+                </label>
                 <p v-if="label.style || label.abv != null" class="facts">
                   {{ [label.style, label.abv != null ? abvFormat.format(label.abv) + '% ABV' : null].filter(Boolean).join(' · ') }}
                 </p>
@@ -521,8 +543,10 @@ v-else class="offer-link" :aria-label="'Ver ofertas de ' + label.name"
 .pagination { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px; margin-top:24px; color:var(--forest); font-size:.85rem; }
 .beer-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .beer-card { min-width:0; display:flex; flex-direction:column; background:#fffef9; border:1px solid var(--line); border-radius:13px; overflow:hidden; }
+.edition-picker { display:grid; gap:5px; font-size:.875rem; font-weight:700; color:#21483b; min-width:0; }
+.edition-picker select { width:100%; min-width:0; max-width:100%; font:inherit; padding:9px 22px 9px 6px; text-overflow:ellipsis; border:1px solid #afc5b7; border-radius:8px; background:#f6f8f2; color:#183e31; }
 .beer-image { position:relative; display:grid; place-items:center; color:#596354; background:#edeee5; padding:14px; min-height:168px; }
-.beer-image img { width:100%; height:152px; object-fit:contain; mix-blend-mode:multiply; }
+.beer-image :deep(img) { box-sizing:border-box; width:100%; height:152px; object-fit:contain; mix-blend-mode:multiply; }
 .results-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:9px; }
 .sort-control { display:flex; align-items:center; gap:7px; font-size:.8rem; font-weight:750; color:var(--forest); }
 .sort-control select { max-width:min(210px, 55vw); min-height:40px; padding:6px; border:1px solid var(--line); border-radius:7px; background:#fffef9; color:var(--ink); }
@@ -548,7 +572,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .back { display:inline-block; margin-bottom:15px; color:var(--forest); }
 .detail-intro { display:grid; grid-template-columns:minmax(180px,.67fr) minmax(0,1.33fr); gap:clamp(14px,4vw,42px); align-items:center; background:#fffef9; border:1px solid var(--line); border-radius:18px; padding:clamp(14px,3vw,28px); }
 .detail-image { border-radius:12px; }
-.detail-image img { height:clamp(170px,24vw,310px); }
+.detail-image :deep(img) { height:clamp(170px,24vw,310px); }
 .detail-title { min-width:0; }
 .detail h1 { color:var(--forest); font-size:clamp(2rem,5vw,4.35rem); overflow-wrap:anywhere; }
 .detail-title .brewer { font-size:1rem; margin-bottom:10px; }
@@ -587,12 +611,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sort-control select { min-width:0; }
   .beer-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .beer-image { min-height:130px; }
-  .beer-image img { height:116px; }
+  .beer-image :deep(img) { height:116px; }
   .compare-heading, .quota-line.blocked { flex-wrap:wrap; }
 }
 @media (max-width:420px) {
   .beer-copy { padding:10px; }
   .detail-intro { grid-template-columns:1fr; }
-  .detail-image img { height:176px; }
+  .detail-image :deep(img) { height:176px; }
 }
 </style>

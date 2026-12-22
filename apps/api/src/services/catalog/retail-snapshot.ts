@@ -1,5 +1,5 @@
 import { reviewedProductPhoto } from './reviewed-product-photos';
-import { consolidateLabels } from './consolidate-labels';
+import { consolidateLabels, reviewedPunkStrength } from './consolidate-labels';
 import { retailProductPhoto } from './retail-product-photo';
 import { catalogDigest } from './catalog-release';
 import { recoverSnapshot } from './snapshot-safety';
@@ -129,13 +129,17 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const details = observation?.source === url && observation.fingerprint === retailOfferFingerprint(raw) &&
         Number.isFinite(Date.parse(observation.checkedAt)) ? observation : undefined;
       const strength = typeof details?.abv === 'number' && details.abv >= 0 && details.abv <= 25 ? details.abv : undefined;
-      const evidence = { ...raw, abv: raw.abv ?? derived.abv ?? strength ?? known?.abv ?? undefined };
+      const evidence = { ...raw, abv: raw.abv ?? derived.abv ?? strength ?? known?.abv ?? reviewedPunkStrength(raw) };
       const manual = exactReview(evidence, reviews[url]);
       const found = exactReview(evidence, discovered[url]);
       // Re-reading an unrelated ID does not validate its attachment to a particular shop.
       // A freshly verified edition may replace a provisional import, never a confirmed override.
-      const review = entry?.offer.comparisonExcluded ? undefined :
+      const candidate = entry?.offer.comparisonExcluded ? undefined :
         (manual?.needsReview || manual?.statusUntappd === 'revisao' ? found ?? manual : manual ?? found);
+      // Multiple strengths share this name. A match cannot supply the evidence to select its own edition.
+      const ambiguous = candidate && searchText(candidate.brewery) === 'brewdog' && searchText(candidate.beerName) === 'punk ipa' &&
+        (evidence.abv == null || candidate.abv == null);
+      const review = candidate && ambiguous ? { ...candidate, needsReview: true, statusUntappd: 'revisao' as const } : candidate;
       const identityReview = review && review.statusUntappd !== 'revisao' && !review.needsReview ? review : undefined;
       const id = stableId(known?.id ?? (identityReview ? 'untappd:' + identityReview.beerId : 'offer:' + url));
       // If the shop changed a reviewed photo or title, require a fresh binding before consolidation.

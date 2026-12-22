@@ -11,18 +11,24 @@ const catalogAction = '<p><a class="action" href="/">Buscar e comparar no catál
 const slug = (text: string) => searchText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 const fullName = (label: RetailLabel) => [label.brewery, label.name, label.edition && !label.name.includes(label.edition) ? label.edition : null].filter(Boolean).join(' · ');
 const productPath = (label: RetailLabel) => '/cervejas/' + (slug(fullName(label)) || 'rotulo') + '-' + label.id;
+const pendingBrewery = '/cervejarias/a-confirmar';
+const labelCount = (n: number) => n.toLocaleString('pt-BR') + (n === 1 ? ' rótulo' : ' rótulos');
 
 export async function readSeoCatalog(now = Date.now()) {
-  const { labels, shops, collectedAt } = await readPublicRetailCatalog(now);
+  return buildSeoCatalog(await readPublicRetailCatalog(now), now);
+}
+
+export function buildSeoCatalog(
+  { labels, shops, collectedAt }: Pick<Awaited<ReturnType<typeof readPublicRetailCatalog>>, 'labels' | 'shops' | 'collectedAt'>,
+  now: number,
+) {
   const isFresh = (offer: RetailOffer) => {
     const time = Date.parse(offer.observedAt ?? collectedAt ?? '');
     return offer.stock === 'in_stock' && Number.isFinite(time) && time <= now && now - time <= stockWindowMs;
   };
-  const candidates = labels.flatMap(label => {
-    const fresh = [...freeOffers(label)].filter(isFresh);
-    if (!fresh.length || !label.brewery || !label.style) return [];
-    return [{ label, fresh, path: productPath(label) }];
-  });
+  // The directory counts every public edition. The sitemap has stricter editorial criteria.
+  const directory = labels.map(label => ({ label, fresh: [...freeOffers(label)].filter(isFresh), path: productPath(label) }));
+  const candidates = directory.filter(({ label, fresh }) => fresh.length && label.brewery && label.style);
   candidates.sort((a, b) => b.fresh.length - a.fresh.length || a.label.id.localeCompare(b.label.id));
   const published = new Map<string, (typeof candidates)[number]>();
   for (const candidate of candidates) {
@@ -40,10 +46,9 @@ export async function readSeoCatalog(now = Date.now()) {
     return { ...shop, path: '/lojas/' + shop.id, entries: entriesForShop };
   });
   const breweries = new Map<string, { name: string; path: string; entries: typeof entries }>();
-  for (const entry of entries) {
-    const name = entry.label.brewery!;
-    const id = slug(name);
-    if (!id) continue;
+  for (const entry of directory.sort((a, b) => fullName(a.label).localeCompare(fullName(b.label), 'pt-BR'))) {
+    const id = slug(entry.label.brewery ?? '') || 'a-confirmar';
+    const name = entry.label.brewery?.trim() || 'Cervejaria a confirmar';
     const brewery = breweries.get(id) ?? { name, path: '/cervejarias/' + id, entries: [] };
     brewery.entries.push(entry);
     breweries.set(id, brewery);
@@ -69,7 +74,8 @@ function listLabels(entries: Entry[]) {
   return linkList(entries.map(({ label, path, fresh }) => ({
     path, title: fullName(label),
     detail: [label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV',
-      'Oferta visível por ' + money.format(Math.min(...fresh.map(offer => offer.price))), checked([...fresh].sort((a,b) => a.price-b.price)[0]?.observedAt)].filter(Boolean).join(' · '),
+      fresh.length ? 'Oferta visível por ' + money.format(Math.min(...fresh.map(offer => offer.price))) : 'Preço a confirmar',
+      fresh.length ? checked([...fresh].sort((a,b) => a.price-b.price)[0]?.observedAt) : null].filter(Boolean).join(' · '),
   })));
 }
 
@@ -102,7 +108,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     const offers = presentation.offers.filter(offer => allowed.has(offer) && data.isFresh(offer));
     return offers.length ? [{ ...presentation, offers }] : [];
   });
-  const brewery = data.breweries.find(item => item.name === label.brewery);
+  const brewery = data.breweries.find(item => item.path === '/cervejarias/' + slug(label.brewery ?? ''));
   const style = data.styles.find(item => item.entries.length && item.matches.test(label.style ?? ''));
   const trail = '<p class="trail"><a href="/cervejas">Cervejas</a>' +
     (brewery ? ' / <a href="' + brewery.path + '">' + escapeHtml(brewery.name) + '</a>' : '') +
@@ -132,8 +138,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     path, title, description: [title, facts, 'Compare preços por embalagem e confira a disponibilidade nas lojas.'].filter(Boolean).join('. '),
     body: trail + (visibleOffers || '<p>Sem oferta com estoque recente confirmado para esta ficha.</p>') +
       '<p class="source">Preço e disponibilidade observados na coleta. O valor final e a entrega são confirmados pela loja.</p>' +
-      (label.rating?.score != null ? '<p>' +
-        (label.rating.needsReview || label.rating.statusUntappd === 'revisao' ? 'Nota em revisão no Untappd ' : 'Fonte: Untappd ') +
+      (label.rating?.score != null && !label.rating.needsReview && label.rating.statusUntappd !== 'revisao' ? '<p>Fonte: Untappd ' +
         '<a href="' + escapeHtml(label.rating.source) + '" target="_blank" rel="noopener noreferrer">' +
         escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
       '<p><a class="action" href="/catalogo?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
@@ -147,16 +152,20 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
 }
 
 export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cervejarias', id?: string): EditorialPage | undefined {
+  const pending = data.breweries.find(row => row.path === pendingBrewery)?.entries.length ?? 0;
+  const known = data.breweries.length - Number(pending > 0);
   const types = {
     estilos: { title: 'Estilos de cerveja', description: 'Explore a seleção atual por estilo e encontre rótulos para comparar.', rows: data.styles },
     lojas: { title: 'Lojas de cerveja', description: 'Veja as lojas com ofertas observadas pela Rota da Cerveja.', rows: data.stores },
-    cervejarias: { title: 'Cervejarias no catálogo', description: 'Encontre as cervejarias com rótulos e estoque recente no catálogo.', rows: data.breweries },
+    cervejarias: { title: 'Cervejarias no catálogo', description: labelCount(data.labels.length) + ' no catálogo. ' +
+      known + (known === 1 ? ' cervejaria identificada.' : ' cervejarias identificadas.') +
+      (pending ? ' ' + labelCount(pending) + ' com cervejaria a confirmar.' : ''), rows: data.breweries },
   };
   const { title, description, rows } = types[kind];
   if (!id) return {
     path: '/' + kind, title, description, indexable: rows.some(row => row.entries.length),
     body: linkList(rows.filter(row => kind === 'lojas' || row.entries.length).map(row => ({
-      path: row.path, title: row.name, detail: row.entries.length ? row.entries.length + ' rótulos em destaque' : 'Ver loja no catálogo',
+      path: row.path, title: row.name, detail: row.entries.length ? labelCount(row.entries.length) + (kind === 'cervejarias' ? '' : ' em destaque') : 'Ver loja no catálogo',
     }))) + catalogAction,
   };
   const row = rows.find(item => item.path === '/' + kind + '/' + id);
@@ -171,7 +180,7 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
       linkList(related.map(guide => ({ path: '/guias/' + guide.slug, title: guide.title }))) + '</nav>' : '') +
       listLabels(row.entries) + (kind === 'lojas' && !row.entries.length
       ? '<p>Esta loja tem estoque no catálogo. Alguns preços são exclusivos do Premium.</p>' : '') + catalogAction,
-    indexable: row.entries.length >= 2,
+    indexable: row.path !== pendingBrewery && row.entries.length >= 2,
   };
 }
 
@@ -199,6 +208,7 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
   const guide = guides.find(item => item.slug === id);
   if (!guide) return;
   const path = '/guias/' + id;
+  const related = guide.links.filter(link => /^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(link.path));
   const publishedOn = guide.publishedOn ?? '2026-12-17';
   const formattedDate = publishedOn.split('-').reverse().join('/');
   return {
@@ -210,8 +220,8 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
         escapeHtml(value) + '</dd></div>').join('') + '</dl></figure>' +
       '<div class="guide-reading">' + guide.sections.map(section => '<section><h2>' + escapeHtml(section.title) +
         '</h2><p>' + escapeHtml(section.text) + '</p></section>').join('') + '</div>' +
-      '<section class="guide-related" aria-labelledby="guide-related-title"><h2 id="guide-related-title">Continue a consulta</h2>' +
-      linkList(guide.links) + '</section>' +
+      (related.length ? '<section class="guide-related" aria-labelledby="guide-related-title"><h2 id="guide-related-title">Continue a consulta</h2>' +
+      linkList(related) + '</section>' : '') +
       '<aside class="guide-account"><div><h2>Quer acompanhar um rótulo?</h2>' +
       '<p>Crie sua conta grátis. A lista de desejos e os alertas de loja fazem parte do Premium.</p></div>' +
       '<a class="action" href="/conta">Conhecer minha conta</a></aside>',
@@ -238,7 +248,7 @@ export function sitemapPaths(data: SeoCatalog) {
   const catalogPaths = data.entries.length ? ['/cervejas', ...directories,
     ...Array.from({ length: Math.ceil(data.entries.length / pageSize) - 1 }, (_, index) => '/cervejas/pagina/' + (index + 2)),
     ...data.entries.map(entry => entry.path),
-    ...[...data.styles, ...data.stores, ...data.breweries].filter(row => row.entries.length >= 2).map(row => row.path),
+    ...[...data.styles, ...data.stores, ...data.breweries].filter(row => row.path !== pendingBrewery && row.entries.length >= 2).map(row => row.path),
   ] : [];
   return ['/', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
 }
