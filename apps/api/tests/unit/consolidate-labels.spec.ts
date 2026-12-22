@@ -237,3 +237,55 @@ it('recognizes the explicit style suffix without erasing unverified variants', (
     rating: { ...rating, beerId: 2, needsReview: true } };
   expect(consolidateLabels([{ ...first(), rating }, second(), pending])).toHaveLength(3);
 });
+
+it('matches only the reviewed Midnight Blues with missing ABV and refuses any new strength or edition', () => {
+  const pair = () => {
+    const a = label('0dbc3499ae228b1e2a8ec7e7', 'Cerveja Artesanal OCTOPUS WEST COAST MIDNIGHT BLUES West Coast Double IPA 473ML', null);
+    const b = label('ee727d1b24f5d15f542f6f0f', 'Octopus West Coast Midnight Blues Lt 473ml', 8.7);
+    for (const beer of [a, b]) Object.assign(beer, { brewery: 'Octopus', style: 'Double IPA' });
+    a.presentations[0].offers[0].sourceFingerprint = '959dc29d9e67b5ae6c8a87c5b58c43570ca66f5df2216932057d718122210db3';
+    b.presentations[0].offers[0].sourceFingerprint = '465234fac41f690fd85d6d3448c4d618eecf110d0fc1234a2edb78f059ed6cc4';
+    return [a, b] as const;
+  };
+  const [a, b] = pair();
+  const result = consolidateLabels([a, b]);
+  expect(result).toHaveLength(1);
+  expect(result[0].abv).toBe(8.7);
+  expect(result[0].presentations[0].offers).toHaveLength(2);
+  for (const change of [{ abv: 7 }, { style: 'IPA' }, { edition: '2025' }]) {
+    const [left, right] = pair();
+    expect(consolidateLabels([{ ...left, ...change }, right])).toHaveLength(2);
+  }
+  const [left, right] = pair();
+  left.presentations[0].offers[0].sourceFingerprint = 'new-recipe';
+  expect(consolidateLabels([left, right])).toHaveLength(2);
+});
+
+it('keeps all three IPA Todo Dia aliases and blocks conflicting editions across the whole group', () => {
+  const trio = () => [
+    ['1d29799ef6b0dadfb8cf4f2f', 'Cerveja Brasileira Campinas IPA Todo Dia Session IPA 355ml',
+      'a98f63427458b7c48e705385007672b89286a0e61821c8a9b9898ead65d7f792'],
+    ['35cf1d35f8b471fbb7dbfb12', 'Campinas Session Ipa Todo Dia 355ml',
+      '5a52567af0e92e1a2c4a7d16b15ead8069bfe80a683e53dbf7d7e5c3b300bb3c'],
+    ['ef657e8694906ef70fffd419', 'Cerveja Campinas IPA TODO DIA LN 355ml',
+      '9f04addc6797649aab0bd123c70e4ccda7b00cd9a7119b2582227b565ca695d2'],
+  ].map(([id, title, sourceFingerprint]) => {
+    const beer = label(id, title, 4.4);
+    Object.assign(beer, { brewery: 'Campinas', name: title, style: 'Session IPA' });
+    beer.presentations[0].offers[0].sourceFingerprint = sourceFingerprint;
+    return beer;
+  });
+  const beers = trio();
+  const [main] = consolidateLabels(beers);
+  expect([main.id, ...main.aliasIds ?? []].sort()).toEqual(beers.map(b => b.id).sort());
+  expect(main.presentations.flatMap(p => p.offers)).toHaveLength(3);
+  expect(consolidateLabels(trio().slice(1))).toHaveLength(1);
+  const conflict = trio();
+  conflict[2].edition = '2026';
+  expect(consolidateLabels(conflict)).toHaveLength(3);
+  const ratings = trio();
+  const rating = { beerId: 1, source: 'https://untappd.com/beer/1', score: 4, count: 50, checkedOn: '2026-12-22' };
+  ratings[0].rating = rating;
+  ratings[2].rating = { ...rating, beerId: 2, source: 'https://untappd.com/beer/2' };
+  expect(consolidateLabels(ratings)).toHaveLength(3);
+});

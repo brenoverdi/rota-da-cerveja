@@ -6,6 +6,9 @@
   const set = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* session only */ } }
   const root = document.documentElement
   const path = location.pathname.replace('.html','').replace(/\/$/, '')
+  if (!['','/index','/catalogo','/demo/catalog'].includes(path) || new URLSearchParams(location.search).has('rotulo')) {
+    document.querySelector('.rota-intro')?.remove()
+  }
   const info = ['/termos-de-uso','/politica-de-privacidade','/acesso-restrito'].includes(path)
   function element(tag, html) {
     const node = document.createElement(tag)
@@ -19,6 +22,7 @@
     <p>A Rota da Cerveja compara preços. Não vendemos bebidas. A compra é concluída na loja escolhida.</p>
     <nav aria-label="Contato e políticas">
       <a href="mailto:contato@rotadacerveja.beer">contato@rotadacerveja.beer</a>
+      <a href="/parcerias">Parcerias com lojas</a>
       <a href="/termos-de-uso">Termos de Uso</a>
       <a href="/politica-de-privacidade">Política de Privacidade</a>
       <button type="button">Configurar cookies</button>

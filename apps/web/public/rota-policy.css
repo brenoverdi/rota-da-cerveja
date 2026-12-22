@@ -1,4 +1,14 @@
 html[data-age-check] body > :not(dialog.rota-policy) {display:none!important}
+/* Reserve space for Vue and show the same headline only if the catalog takes time to mount. */
+.rota-intro {min-height:100vh;min-height:100svh;padding:clamp(36px,8vw,96px) max(20px,calc((100vw - 1200px)/2));background:#102f25;color:#fff9e9;font:1.12rem/1.5 system-ui,sans-serif}
+.rota-intro h1 {margin:0;max-width:15ch;font:700 clamp(2.2rem,4.9vw,4.6rem)/1.04 Georgia,serif;letter-spacing:-.064em}
+.rota-intro em {color:#e7c779;font-weight:400}
+.rota-intro p {max-width:38ch;margin:16px 0 0}
+.rota-intro a {color:inherit;text-decoration:underline;text-underline-offset:.2em}
+@media (prefers-reduced-motion:no-preference) {
+  .rota-intro > * {animation:rota-loading .15s ease-out .4s backwards}
+  @keyframes rota-loading {from {opacity:0}}
+}
 .rota-directory {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px;padding:24px 18px;background:#f6f5ee;color:#18382d;font:600 15px/1.5 system-ui,sans-serif}
 .rota-directory a {display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.25em;text-decoration:underline;color:inherit}
 .rota-directory a:hover {color:#80611f}

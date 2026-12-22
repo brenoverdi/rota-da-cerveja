@@ -23,7 +23,14 @@
     <title>Rota da Cerveja | Compare preços de cervejas artesanais</title>
   <link rel="stylesheet" href="/rota-policy.css"><script defer src="/rota-policy.js"></script></head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- Vue substitui esta introdução pela mesma chamada e pela busca interativa. -->
+      <main class="rota-intro">
+        <h1>Encontre sua próxima <em>cerveja.</em></h1>
+        <p>Busque pelo rótulo ou pela cervejaria e compare preço e disponibilidade nas lojas.</p>
+        <p><a href="/estilos/ipa">Explorar cervejas IPA</a> · <a href="/guias/como-comparar-preco-de-cerveja">Comparar o preço por litro</a></p>
+      </main>
+    </div>
     <!-- A navegação pública continua no HTML enquanto o catálogo carrega após a confirmação de idade. -->
     <nav class="rota-directory" aria-label="Explorar a Rota">
       <a href="/cervejas">Cervejas por rótulo</a>
@@ -32,6 +39,7 @@
       <a href="/lojas">Lojas</a>
       <a href="/guias">Guias de compra</a>
       <a href="/premium">Rota Premium</a>
+      <a href="/parcerias">Cadastrar minha loja</a>
     </nav>
     <script type="module" src="/src/main.js"></script>
   </body>

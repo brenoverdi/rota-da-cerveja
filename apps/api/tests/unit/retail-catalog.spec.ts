@@ -30,6 +30,22 @@ const review = {
 };
 
 describe('commercial retail comparison', () => {
+  it('keeps saved presentations attached to their own volume when reviews link two shops', () => {
+    const offers = [355, 473].map(ml => ({
+      ...bcs, url: new URL('/teste-' + ml, bcs.url).href, name: 'Dogma Hazy IPA Lata ' + ml + 'ml',
+      stock, price: 25,
+    }));
+    const source = { ...snapshot, stores: [{ ...snapshot.stores[0], offers }] };
+    const previous = groupRetailOffers(source, {}).flatMap(label => label.presentations);
+    const matches = Object.fromEntries(offers.map(o => [o.url, { ...review, offerName: o.name }]));
+    const [linked] = groupRetailOffers(source, matches);
+    expect(linked.rating?.beerId).toBe(review.beerId);
+    expect(linked.presentations).toHaveLength(2);
+    for (const pack of previous) {
+      expect(linked.presentations.filter(p => p.aliasIds?.includes(pack.id)).map(p => p.volumeMl)).toEqual([pack.volumeMl]);
+    }
+  });
+
   it('keeps stores with no visible offers in monitoring and out of the public filters', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'rota-catalog-'));
     const file = join(folder, 'snapshot.json');

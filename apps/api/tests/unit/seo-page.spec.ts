@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderPage } from '../../src/modules/seo/views/page';
-import { guidePage, sitemapPaths } from '../../src/modules/seo/use-cases/public-pages';
+import { collections, guidePage, sitemapPaths } from '../../src/modules/seo/use-cases/public-pages';
 import { guides } from '../../src/modules/seo/models/editorial';
 
 it('keeps the catalog discoverable before Vue starts and protects it with the age gate', () => {
@@ -9,8 +9,31 @@ it('keeps the catalog discoverable before Vue starts and protects it with the ag
   expect(home).toContain('data-age-check');
   expect(home).toContain('property="og:image"');
   expect(home).toContain('"@type":"WebSite"');
-  for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias', 'premium']) {
+  expect(home.match(/<h1>/g)).toHaveLength(1);
+  expect(home).toContain('<main class="rota-intro">');
+  expect(home).not.toContain('R$');
+  for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias', 'premium', 'parcerias',
+    'estilos/ipa', 'guias/como-comparar-preco-de-cerveja']) {
     expect(home).toContain('href="/' + path + '"');
+  }
+});
+
+it('links the public partnership page and keeps contact voluntary with no form or prices', () => {
+  const catalog = { labels: [], entries: [], stores: [], styles: [], breweries: [], isFresh: () => false };
+  const html = readFileSync(new URL('../../../web/public/parcerias.html', import.meta.url), 'utf8');
+  const policy = readFileSync(new URL('../../../web/public/rota-policy.js', import.meta.url), 'utf8');
+  expect(html).toContain('rel="canonical" href="https://www.rotadacerveja.beer/parcerias"');
+  expect(html).toContain('data-age-check');
+  expect(html).toContain('src="/rota-policy.js"');
+  expect(html).toContain('href="mailto:contato@rotadacerveja.beer"');
+  expect(html).toContain('dados fictícios');
+  expect(html).toContain('Edição');
+  expect(html).not.toMatch(/noindex|<form|R\$/i);
+  expect(policy).toContain('href="/parcerias"');
+  expect(collections(catalog, 'lojas')!.body).toContain('href="/parcerias"');
+  expect(sitemapPaths(catalog).filter(path => path === '/parcerias')).toHaveLength(1);
+  for (const [, href] of html.matchAll(/<a [^>]*href="(\/[^"]*)"/g)) {
+    if (href.startsWith('/guias/')) expect(guidePage(href.slice(7))).toBeDefined();
   }
 });
 
@@ -117,6 +140,8 @@ it('keeps Vue deep links and private headers without rewriting unknown pages to 
     expect(destination(path), path).toBe('/index.html');
   }
   expect(destination('/premium')).toBe('/premium.html');
+  expect(destination('/parcerias')).toBe('/parcerias.html');
+  expect(destination('/parcerias/inexistente')).toBeUndefined();
   for (const path of ['/rota-inexistente-seo', '/conta/inexistente', '/ir/incompleto', '/premium/foo', '/lists/1/2']) {
     expect(destination(path), path).toBeUndefined();
   }
@@ -128,7 +153,7 @@ it('keeps Vue deep links and private headers without rewriting unknown pages to 
   for (const path of ['/conta', '/backoffice', '/login', '/verify-email', '/lists/2', '/api/health', '/ir/1/2', '/demo/catalog']) {
     expect(noindex(path), path).toBe(true);
   }
-  for (const path of ['/', '/premium', '/guias', '/cervejas', '/lojas', '/cervejarias', '/estilos']) {
+  for (const path of ['/', '/premium', '/parcerias', '/guias', '/cervejas', '/lojas', '/cervejarias', '/estilos']) {
     expect(noindex(path), path).toBe(false);
   }
 });

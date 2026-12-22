@@ -184,6 +184,12 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const presentationId = stableId(volumeMl && container ? id + ':' + volumeMl + ':' + container : url);
       const presentation = label.presentations.find(item => item.id === presentationId) ?? { id: presentationId, volumeMl, container, offers: [] };
       if (!presentation.offers.length) label.presentations.push(presentation);
+      // A confirmed Untappd ID replaces the URL-based label ID. Saved packs still use the old pair.
+      if (identityReview && !known && previousId !== id && volumeMl && container) {
+        const previousPack = stableId(previousId + ':' + volumeMl + ':' + container);
+        const aliases = (presentation.aliasIds ??= []);
+        if (!aliases.includes(previousPack)) aliases.push(previousPack);
+      }
       if (!presentation.offers.some(item => item.url === url)) {
         presentation.offers.push({ ...raw, sourceType: raw.sourceType ?? (source.id === 'clube-do-malte' ? 'public_html' : undefined), id: retailOfferId(url), shopId: source.id, shop: source.name, shopLogoUrl: source.logoUrl, indexedAt, sourceFingerprint: retailOfferFingerprint(raw),
           ...(entry?.offer.comparisonExcluded && { discoveryExcluded: true }) });

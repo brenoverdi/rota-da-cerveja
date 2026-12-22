@@ -53,6 +53,10 @@
       "destination": "/premium.html"
     },
     {
+      "source": "/parcerias",
+      "destination": "/parcerias.html"
+    },
+    {
       "source": "/(catalogo|search|login|register|verify-email|favorites|lists|festivals|breweries|conta|backoffice|activity)",
       "destination": "/index.html"
     },

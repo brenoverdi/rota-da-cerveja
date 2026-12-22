@@ -164,7 +164,8 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
   const { title, description, rows } = types[kind];
   if (!id) return {
     path: '/' + kind, title, description, indexable: rows.some(row => row.entries.length),
-    body: linkList(rows.filter(row => kind === 'lojas' || row.entries.length).map(row => ({
+    body: (kind === 'lojas' ? '<p><a class="action" href="/parcerias">Como incluir minha loja</a></p>' : '') +
+      linkList(rows.filter(row => kind === 'lojas' || row.entries.length).map(row => ({
       path: row.path, title: row.name, detail: row.entries.length ? labelCount(row.entries.length) + (kind === 'cervejarias' ? '' : ' em destaque') : 'Ver loja no catálogo',
     }))) + catalogAction,
   };
@@ -250,5 +251,5 @@ export function sitemapPaths(data: SeoCatalog) {
     ...data.entries.map(entry => entry.path),
     ...[...data.styles, ...data.stores, ...data.breweries].filter(row => row.path !== pendingBrewery && row.entries.length >= 2).map(row => row.path),
   ] : [];
-  return ['/', '/premium', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
+  return ['/', '/premium', '/parcerias', ...catalogPaths, '/guias', ...guides.map(guide => '/guias/' + guide.slug)];
 }
