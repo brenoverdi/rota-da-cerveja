@@ -32,7 +32,7 @@ export async function backofficeDashboard() {
   const now = Date.now();
   const inputs = readRetailCatalogInputs();
   const [catalog, { blocks }, audit, changes, accounts, verified, trials, linkedBillingAccounts, stripeEvents] = await Promise.all([
-    inputs.then(({ blocks, corrections }) => readRetailCatalog(blocks, true, now, false, corrections)),
+    inputs.then(({ blocks, corrections }) => readRetailCatalog(blocks, true, now, false, corrections, { inventory: true })),
     inputs,
     listCatalogAuditEvents(),
     listBackofficeChanges(),
@@ -75,8 +75,8 @@ export async function backofficeOffers(filters: BackofficeOfferFilters) {
     byOffer.set(row.offerId, rows);
   }
   const now = Date.now();
-  const catalog = filters.mode === 'unrated' ? await readRetailCatalog(blocks, true, now, false, corrections)
-    : await readRetailCatalog([], false, now, false, corrections);
+  const catalog = filters.mode === 'unrated' ? await readRetailCatalog(blocks, true, now, false, corrections, { inventory: true })
+    : await readRetailCatalog([], false, now, false, corrections, { inventory: true });
   const observationDates = new Map(catalog.storeReports.map(shop => [shop.id, shop.checkedAt ?? catalog.collectedAt ?? undefined]));
   const hidden = new Set(blocks.map(block => block.kind + ':' + block.targetId));
   const term = searchText(filters.q);
@@ -92,9 +92,10 @@ export async function backofficeOffers(filters: BackofficeOfferFilters) {
       const rating = label.rating && !currentRetailRating(label.rating, now)
         ? { ...label.rating, score: null, count: null } : label.rating ?? null;
       const hiddenRating = Boolean(rating && hidden.has('rating:' + rating.beerId));
-      const publicOffer = stock === 'in_stock' && !hiddenByShop && !hiddenOffer;
+      const awaitingRating = catalog.pending?.has(offer.sourceFingerprint) ?? false;
+      const publicOffer = stock === 'in_stock' && !hiddenByShop && !hiddenOffer && !awaitingRating;
       if (filters.mode === 'hidden' && publicOffer && !hiddenRating) return [];
-      if (filters.mode === 'unrated' && rating?.score != null && !hiddenRating) return [];
+      if (filters.mode === 'unrated' && !ratingGap(label) && !hiddenRating) return [];
       if (filters.mode === 'stock-pending' && stock !== 'unknown') return [];
       if (filters.mode === 'price-pending' && priceConfirmed) return [];
       const priceChange = priceConfirmed ? latestPriceChange(offer, catalog.history, now) : null;
@@ -104,7 +105,7 @@ export async function backofficeOffers(filters: BackofficeOfferFilters) {
         observedAt, priceConfirmed, priceChange, hiddenByShop, hiddenOffer, hiddenRating, publicOffer,
         fingerprint: offer.sourceFingerprint, stockObservedAt: offer.stockObservedAt, manualStock: offer.manualStock ?? false,
         correctionKinds: byOffer.get(offer.id)?.filter(row => row.fingerprint === offer.sourceFingerprint).map(row => row.kind) ?? [],
-        ratingGap: hiddenRating ? 'Nota oculta' : ratingGap({ ...label, rating: rating ?? undefined }),
+        ratingGap: hiddenRating ? 'Nota oculta' : awaitingRating ? 'Aguardando publicação com nota confirmada' : ratingGap({ ...label, rating: rating ?? undefined }),
       }];
     }),
   ));
@@ -116,7 +117,7 @@ export async function backofficeOffers(filters: BackofficeOfferFilters) {
 
 export async function setBackofficeVisibility(input: VisibilityInput, actorId: number) {
   if (input.hidden) {
-    const catalog = await readRetailCatalog([], false, Date.now(), false, await listCatalogCorrections());
+    const catalog = await readRetailCatalog([], false, Date.now(), false, await listCatalogCorrections(), { inventory: true });
     const exists = input.kind === 'shop' ? catalog.shops.some(shop => shop.id === input.targetId)
       : input.kind === 'rating' ? catalog.labels.some(label => String(label.rating?.beerId) === input.targetId)
       : catalog.labels.some(label => label.presentations.some(p => p.offers.some(offer => offer.id === input.targetId)));
@@ -126,7 +127,7 @@ export async function setBackofficeVisibility(input: VisibilityInput, actorId: n
 }
 
 export async function setBackofficeCatalogCorrection(offerId: string, input: CatalogCorrectionInput, actorId: number) {
-  const { labels } = await readRetailCatalog();
+  const { labels } = await readRetailCatalog([], false, Date.now(), false, [], { inventory: true });
   const label = labels.find(item => item.presentations.some(p => p.offers.some(offer => offer.id === offerId)));
   const offer = label?.presentations.flatMap(p => p.offers).find(item => item.id === offerId);
   if (!offer) throw new AppError(404, 'Esta oferta não está no catálogo atual.');

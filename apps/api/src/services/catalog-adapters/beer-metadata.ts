@@ -106,5 +106,6 @@ export function isIndividualBeer(title: string): boolean {
   const multipleUnits = /\b(?:0*[2-9]|[1-9]\d+)\s*(?:[x×](?=\s*(?:\d|latas?\b|garrafas?\b|un\b))|latas\b|garrafas\b|un(?:id(?:ades?)?)?\b|cervejas?\b|rotulos?\b)/;
   const singularPack = /\b(?:0*[2-9]|[1-9]\d)\s*(?:lata|garrafa)\b/;
   const otherProduct = /^(?:embalage(?:m|ns) (?:para |de )?presente|chaveiros?|assinatura|clube|copos?|tacas?|canecas?|camisetas?|vale[- ]presente|abridores?|growler vazio|curso|degustacao|experiencia)\b|(?:\b(?:acompanha|e)\s+|\+\s*)(?:um\s+)?(?:copo|taca|caneca)\b|\b(?:produto|cerveja)\s+(?:de\s+)?teste\b/;
-  return !bundle.test(name) && !multipleUnits.test(name) && !singularPack.test(name) && !otherProduct.test(name);
+  const conditional = /\b(?:leve|compre)\s+\d+\s*(?:e\s*)?pague\s+\d+\b/;
+  return !bundle.test(name) && !conditional.test(name) && !multipleUnits.test(name) && !singularPack.test(name) && !otherProduct.test(name);
 }

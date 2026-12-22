@@ -3,7 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 const require = createRequire(new URL('../../api/package.json', import.meta.url))
 const browserOrigin = 'https://untappd.com'
-const documentPath = /^\/(?:search\/?|b\/[^/]+\/\d+\/?)$/
+const documentPath = /^\/(?:search\/?|(?:b\/[^/]+|beer)\/\d+\/?)$/
 
 function publicBeerPage(value) {
   const url = new URL(value)

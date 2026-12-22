@@ -40,6 +40,43 @@ const styleAliases: Record<string, string> = {
 const styleKey = (name: string) => styleAliases[normalize(name)] ?? normalize(name);
 const provisional = (x: RetailLabel) => x.rating?.needsReview || x.rating?.statusUntappd === 'revisao';
 
+// Only reviewed producer spellings. A general removal of "Cervejaria" can change the brand.
+const breweryAliases = new Map([
+  ['cervejaria dortmund', 'dortmund'], ['cervejaria dadiva', 'dadiva'],
+  ['cervejaria invicta', 'invicta'], ['la birra cervejaria', 'la birra'],
+  ['salvador brewing co.', 'salvador'],
+]);
+const styleDescriptors = new Set(['ipa', 'session ipa', 'double neipa', 'double hazy ipa', 'hazy ipa', 'neipa', 'new england ipa']);
+const recipeName = (label: RetailLabel) => normalize(label.name).replace(/[\s–—-]+/g, ' ');
+
+// Compare already compatible groups. Never infer a missing strength or style from the other group.
+function equivalentRecipe(group: RetailLabel[], isolated: Set<string>) {
+  const first = group[0];
+  if (!first.brewery) return first.id;
+  const original = normalize(first.brewery);
+  const brewery = breweryAliases.get(original) ?? original;
+  const name = recipeName(first);
+  const abv = group.find(x => x.abv != null)?.abv;
+  const style = group.find(x => x.style)?.style;
+  if (!name || abv == null || !style) return first.id;
+  const family = styleKey(style);
+  for (const label of group) {
+    if (isolated.has(label.id) || recipeName(label) !== name ||
+        (label.abv != null && label.abv !== abv) || (label.style && styleKey(label.style) !== family)) return first.id;
+    for (const pack of label.presentations) for (const offer of pack.offers) {
+      if (offer.discoveryExcluded || (offer.abv != null && offer.abv !== abv)) return first.id;
+      const raw = recipe(offer.name, brewery);
+      if (raw === name) continue;
+      if (!raw.startsWith(name + ' ')) return first.id;
+      const suffix = raw.slice(name.length + 1);
+      const descriptor = suffix.endsWith(' ' + brewery) ? suffix.slice(0, -brewery.length - 1) : suffix;
+      // Only a declared style can trail the full label. Keep ingredients, years and batch numbers.
+      if (!styleDescriptors.has(descriptor) || descriptor.replace(/\b(?:neipa|new england ipa)$/, 'hazy ipa') !== family) return first.id;
+    }
+  }
+  return JSON.stringify([brewery, name, first.edition, abv, family]);
+}
+
 function compatible(group: RetailLabel[]) {
   const strength = new Set(group.flatMap(x => x.abv == null ? [] : [x.abv]));
   const ids = new Set(group.flatMap(x => x.rating ? [x.rating.beerId] : []));
@@ -66,7 +103,12 @@ export function consolidateLabels(labels: RetailLabel[], isolated = new Set<stri
     const [single] = raw;
     return raw.size === 1 && single ? JSON.stringify([brewery, single, label.edition]) : label.id;
   });
-  return groups.flatMap(compatible).map(group => {
+  const candidates = bucket(groups.flatMap(compatible), group => equivalentRecipe(group, isolated));
+  return candidates.flatMap(parts => {
+    const members = parts.flat();
+    const ids = new Set(members.flatMap(x => x.rating ? [x.rating.beerId] : []));
+    return ids.size > 1 || members.some(provisional) ? parts : [members];
+  }).map(group => {
     if (group.length === 1) return group[0];
     // A provisional URL stays in the source file for review. It cannot confer a score on a new shop.
     const verified = group.find(x => x.rating && !provisional(x))?.rating;

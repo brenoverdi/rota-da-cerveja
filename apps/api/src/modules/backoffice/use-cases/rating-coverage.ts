@@ -8,6 +8,7 @@ function missingFields(label: RetailLabel) {
 }
 
 export function ratingGap(label: RetailLabel) {
+  if (label.rating?.needsReview || label.rating?.statusUntappd === 'revisao') return 'Nota em revisão';
   if (label.rating?.score != null) return null;
   if (label.rating?.beerId) return 'Revalidar nota';
   const fields = missingFields(label);
@@ -19,7 +20,8 @@ export function ratingGap(label: RetailLabel) {
 export function ratingCoverage(labels: RetailLabel[]) {
   const result = { total: labels.length, rated: 0, pending: 0, missingData: 0, refresh: 0 };
   for (const label of labels) {
-    if (label.rating?.score != null) result.rated++;
+    if (label.rating?.needsReview || label.rating?.statusUntappd === 'revisao') result.pending++;
+    else if (label.rating?.score != null) result.rated++;
     else if (label.rating?.beerId) result.refresh++;
     else if (missingFields(label).length) result.missingData++;
     else result.pending++;
@@ -42,7 +44,7 @@ export function ratingCoverageByShop(labels: RetailLabel[]) {
 
 // A unidade da fila é a edição pública. Embalagens e lojas são evidências, nunca novas notas.
 export function ratingQueue(labels: RetailLabel[]) {
-  return labels.filter(label => label.rating?.score == null).map(label => {
+  return labels.filter(label => ratingGap(label) !== null).map(label => {
     const offers = label.presentations.flatMap(p => p.offers);
     const gap = ratingGap(label);
     const priority = label.rating?.beerId ? 1 : gap === 'Confirmar ficha e edição' ? 2 : 3;

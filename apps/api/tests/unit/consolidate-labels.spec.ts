@@ -41,3 +41,37 @@ it('does not propagate an unconfirmed score across shops or join conflicting bee
   expect(merged).toHaveLength(1);
   expect(merged[0].rating).toBeUndefined();
 });
+
+it('matches reviewed producer spellings with the same full recipe, strength and style', () => {
+  const a = { ...label('a', 'Cerveja Dortmund Pils 600ml', 4.5), brewery: 'Dortmund', name: 'Pils', style: 'Premium Lager' };
+  const b = { ...label('b', 'Cerveja Dortmund Pils 600ml', 4.5), brewery: 'Cervejaria Dortmund', name: 'Pils', style: 'Premium Lager',
+    rating: { beerId: 273459, source: 'https://untappd.com/beer/273459', score: 3.7, count: 100, checkedOn: '2026-12-22' } };
+  const result = consolidateLabels([a, b]);
+  expect(result).toHaveLength(1);
+  expect(result[0].id).toBe('b');
+  expect(result[0].aliasIds).toContain('a');
+  expect(result[0].presentations.flatMap(p => p.offers.map(o => o.id)).sort()).toEqual(['a', 'b']);
+});
+
+it('recognizes the explicit style suffix without erasing unverified variants', () => {
+  const first = () => ({ ...label('a', 'Cerveja Casa - Teste', 8.6), style: 'Double Hazy IPA' });
+  const second = (variant = '') => ({ ...label('b', 'Casa Teste ' + variant + ' Double NEIPA 473ml', 8.6), style: 'Double Hazy IPA' });
+  expect(consolidateLabels([first(), second()])).toHaveLength(1);
+  for (const variant of ['2025', '#16', 'Pêssego', 'Lote 3', 'Sem Álcool', 'Sem Glúten', 'Barrel Aged', 'Leve 3 e pague 2']) {
+    expect(consolidateLabels([first(), second(variant)])).toHaveLength(2);
+  }
+  for (const conflict of [{ style: 'Hazy IPA' }, { style: null }, { abv: null }, { abv: 8.5 }, { edition: '2026' },
+    { brewery: 'Cervejaria Casa' }, { name: 'Outro' }]) {
+    expect(consolidateLabels([first(), { ...second(), ...conflict }])).toHaveLength(2);
+  }
+  expect(consolidateLabels([first(), second()], new Set(['a']))).toHaveLength(2);
+  const excluded = first();
+  excluded.presentations[0].offers[0].discoveryExcluded = true;
+  expect(consolidateLabels([excluded, second()])).toHaveLength(2);
+  const rating = { beerId: 1, source: 'https://untappd.com/beer/1', score: 4, count: 50, checkedOn: '2026-12-22' };
+  expect(consolidateLabels([{ ...first(), rating: { ...rating, needsReview: true } }, second()])).toHaveLength(2);
+  expect(consolidateLabels([{ ...first(), rating }, { ...second(), rating: { ...rating, beerId: 2 } }])).toHaveLength(2);
+  const pending = { ...label('c', 'Casa Teste Double Hazy IPA 473ml', 8.6), style: 'Double Hazy IPA',
+    rating: { ...rating, beerId: 2, needsReview: true } };
+  expect(consolidateLabels([{ ...first(), rating }, second(), pending])).toHaveLength(3);
+});

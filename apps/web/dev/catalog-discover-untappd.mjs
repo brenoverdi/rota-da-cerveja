@@ -32,7 +32,7 @@ function limitRatingSearches() {
     startNext()
   })
 }
-const matchingVersion = 4
+const matchingVersion = 6
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const local = resolve(root, 'apps/web/dev/catalog-untappd.local.json')
 const data = resolve(root, 'apps/web/src/data')
@@ -121,7 +121,7 @@ function beerNameKey(name, style) {
 function retailerBeerName(beerName, brewery) {
   const label = text(beerName)
   const country = /^(?:brasileir[oa]|belg[ao]|alem[ao]|ingles[ae]?|holandes[ae]?|american[oa]|argentin[oa]|tchec[oa]|escoces[ae]?) /.exec(label)
-  if (!country) return label
+  if (!country) return label.replace(/^cj /, '').replace(/ (?:gfa|lt|ln)$/, '')
   const afterCountry = label.slice(country[0].length)
   const producer = [text(brewery), breweryKey(brewery)]
     .find(value => value && afterCountry.startsWith(value + ' '))
@@ -227,7 +227,7 @@ export function reviewedRatingIndex(reviews) {
   const matches = new Map()
   for (const review of reviews) {
     const identity = beerIdentity(review)
-    if (review.collaboration || !preservesRetailVariant({ name: review.offerName }, review) || !identity || untappdBeerId(review.source) !== review.beerId || !review.checkedOn ||
+    if (review.needsReview || review.statusUntappd === 'revisao' || review.collaboration || !preservesRetailVariant({ name: review.offerName }, review) || !identity || untappdBeerId(review.source) !== review.beerId || !review.checkedOn ||
         !(review.score > 0 && review.score <= 5 && Number.isSafeInteger(review.count) && review.count >= 10)) continue
     const key = JSON.stringify(identity)
     const previous = matches.get(key)
@@ -244,7 +244,17 @@ export function reviewedRatingIndex(reviews) {
 function assessDiscoveredRating(candidate, row, opened) {
   const expected = beerIdentity(candidate, true)
   const actual = beerIdentity(row)
-  if (row.candidateId !== candidate.candidateId || !expected || !actual) return { reason: 'identity' }
+  if (row.candidateId !== candidate.candidateId || !actual) return { reason: 'identity' }
+  if (!expected) {
+    // A hit cannot supply its own missing corroboration. Keep the link for independent review.
+    if (!candidate.brewery || breweryKey(candidate.brewery) !== breweryKey(row.brewery) ||
+        retailerBeerName(candidate.beerName, candidate.brewery) !== text(row.beerName) ||
+        (candidate.abv != null && candidate.abv !== row.abv) ||
+        (candidate.style && styleKey(candidate.style) !== styleKey(row.style)) ||
+        !preservesRetailVariant(candidate, row) || !opened.has(row.beerId) ||
+        untappdBeerId(row.source) !== row.beerId) return { reason: 'identity' }
+    return { reason: 'metadataRequired', hint: row.source }
+  }
   const mismatch = expected.findIndex((value, index) => value !== actual[index])
   if (mismatch !== -1) return { reason: ['producer', 'title', 'abv', 'style'][mismatch] }
   if (!preservesRetailVariant(candidate, row)) return { reason: 'edition' }
@@ -359,9 +369,11 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
   const reused = []
   const lookup = reviewedRatingIndex([...Object.values(state.manual), ...Object.values(state.matches)])
   const missing = { brewery: 0, style: 0, abv: 0, image: 0 }
-  const summary = { missing, activeLabels: rows.length, withId: 0, withScore: 0, withoutId: 0, insufficientMetadata: 0, excluded: 0 }
+  const summary = { missing, underReview: 0, activeLabels: rows.length, withId: 0, withScore: 0, withoutId: 0, insufficientMetadata: 0, excluded: 0 }
   for (const row of rows) {
-    if (row.rating?.beerId) {
+    const provisional = row.rating?.needsReview || row.rating?.statusUntappd === 'revisao'
+    if (provisional) summary.underReview++
+    if (row.rating?.beerId && !provisional) {
       summary.withId++
       const verified = row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)
       if (row.rating.score > 0 && verified + 72 * 3600000 > now) summary.withScore++
@@ -380,7 +392,7 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
       }
       continue
     }
-    summary.withoutId++
+    if (!provisional) summary.withoutId++
     if (!row.evidence.length) { summary.excluded++; continue }
     if (!row.brewery) missing.brewery++
     if (!row.style) missing.style++
@@ -407,7 +419,10 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
         now - last.time < refreshInterval)
       // Reconsider previously observed links once after a matching fix. Re-open the page for fresh evidence.
       const revisedMatch = same && last.matchingVersion !== matchingVersion && ['title', 'producer', 'style'].includes(last.reason)
-      const sourceHint = same && (revisedMatch || ['officialPage', 'verificationFailed'].includes(last.reason)) && untappdBeerId(last.hint) ? last.hint : undefined
+      const retryHint = ((same && (revisedMatch || ['officialPage', 'verificationFailed'].includes(last.reason))) || (last?.reason === 'metadataRequired' && last.name === candidate.name && last.imageUrl === candidate.imageUrl && last.query === candidate.query)) && untappdBeerId(last.hint) ? last.hint : undefined
+      // A provisional import is a search lead only. Verify the page and the full identity anew.
+      const sourceHint = retryHint ?? (provisional && !same && untappdBeerId(row.rating.source) === row.rating.beerId
+        ? row.rating.source : undefined)
       // Isolated retry only when a batch omitted a candidate. Provider failures retain their backoff.
       const soloDelay = retryUnreported ? 3600000 : 6 * 3600000
       const due = same && (solo ? last.time + soloDelay : last.nextAt ?? last.time + refreshInterval)
@@ -415,10 +430,12 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
       pending.push({ ...candidate, sourceHint, solo: solo || Boolean(sourceHint), last: same ? last.time : 0 })
     }
   }
+  // Reopen previous leads first when the store supplied missing metadata. Never use a hint as a rating.
+  const priority = offer => !beerIdentity(offer, true) ? 3 : offer.sourceHint ? 0 : offer.solo ? 2 : 1
   // Sorting equally old candidates by producer lets one search reuse brewery context.
-  pending.sort((a, b) => Number(a.solo) - Number(b.solo) || a.last - b.last || Number(!beerIdentity(a, true)) - Number(!beerIdentity(b, true)) || text(a.brewery).localeCompare(text(b.brewery)) ||
+  pending.sort((a, b) => priority(a) - priority(b) || a.last - b.last || text(a.brewery).localeCompare(text(b.brewery)) ||
     b.indexedAt.localeCompare(a.indexedAt))
-  const refresh = [...known.values()].sort((a, b) => (state.updates[a.beerId]?.attemptedAt || 0) - (state.updates[b.beerId]?.attemptedAt || 0) || a.checkedAt - b.checkedAt)
+  const refresh = [...known.values()].sort((a, b) => Number(!!a.score && a.checkedAt + 72 * 3600000 > now) - Number(!!b.score && b.checkedAt + 72 * 3600000 > now) || (state.updates[a.beerId]?.attemptedAt || 0) - (state.updates[b.beerId]?.attemptedAt || 0) || a.checkedAt - b.checkedAt)
   // Every label stays in the census. Only spend a search when the verifier can accept a result.
   const groups = exactOfferGroups(pending)
   const eligible = groups.filter(([offer]) => !offer.excluded && offer.imageUrl && beerIdentity(offer, true))
@@ -432,8 +449,8 @@ export async function discoverWithFallback(batch, direct, search) {
     const cleanName = retailerBeerName(candidate.beerName, candidate.brewery)
     const query = [candidate.brewery, cleanName].filter(Boolean).join(' ')
     const row = await direct({ ...candidate, query }).catch(() => undefined)
-    const rating = row && exactDiscoveredRating(candidate, { ...row, candidateId: candidate.candidateId }, new Set([row.beerId]))
-    if (rating) results[index] = { rating, via: 'html' }
+    const assessed = row && assessDiscoveredRating(candidate, { ...row, candidateId: candidate.candidateId }, new Set([row.beerId]))
+    if (assessed?.rating || assessed?.reason === 'metadataRequired') results[index] = { ...assessed, via: 'html' }
     else {
       // If the browser read a nonmatching hint, use the model to find a different ficha.
       // Re-reading the same URL with another client cannot repair an identity mismatch.
@@ -577,7 +594,8 @@ export function reconcileDraftMatches(rows, state, draft, now) {
   let imported = 0
   for (const row of rows) for (const offer of row.evidence) {
     const entry = draft.matches?.[offer.url]
-    if (!entry || offer.discoveryExcluded || !matchesCatalogOffer(offer, entry) || state.manual?.[offer.url]) continue
+    if (!entry || entry.needsReview || entry.statusUntappd === 'revisao' || offer.discoveryExcluded ||
+        !matchesCatalogOffer(offer, entry) || state.manual?.[offer.url]) continue
     const observed = entry.verifiedAt
     if (!Number.isFinite(observed) || observed > now || now - observed >= 72 * 3600000) continue
     const current = state.matches[offer.url]
@@ -626,7 +644,7 @@ async function runCycle(settings, limit, reuseOnly, audit) {
   })
   let rows = await census()
   const draftFile = process.argv.find(arg => arg.startsWith('--draft-file='))?.slice('--draft-file='.length)
-  if (draftFile && !audit && !reuseOnly && process.argv.includes('--public')) {
+  if (draftFile && !audit && process.argv.includes('--public')) {
     const draft = await readFile(draftFile, 'utf8').then(JSON.parse).catch(() => undefined)
     const imported = draft ? reconcileDraftMatches(rows, { ...state, manual }, draft, Date.now()) : 0
     if (imported) {
@@ -655,8 +673,10 @@ async function runCycle(settings, limit, reuseOnly, audit) {
     })
     const direct = createHtmlLookup({
       allowed: true, gapMs: 0, request: browser.request,
-      accept: (candidate, row) => Boolean(exactDiscoveredRating(candidate,
-        { ...row, candidateId: candidate.candidateId }, new Set([row.beerId]))),
+      accept: (candidate, row) => {
+        const check = assessDiscoveredRating(candidate, { ...row, candidateId: candidate.candidateId }, new Set([row.beerId]))
+        return Boolean(check.rating || check.reason === 'metadataRequired')
+      },
     })
     try {
       const findRatings = settings && createCodexRatingDiscovery(settings)
@@ -671,7 +691,7 @@ async function runCycle(settings, limit, reuseOnly, audit) {
       // Keep browser work queued while model responses are pending. limitRatingSearches
       // still caps the model at three calls and the browser still uses one paced tab.
       const maxWorkers = maxSearches * 2
-      const counted = new Set(rows.filter(row => row.rating?.score != null).map(row => row.rating.beerId))
+      const counted = new Set(rows.filter(row => row.rating?.score != null && !row.rating.needsReview && row.rating.statusUntappd !== 'revisao' && (row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)) + 72 * 3600000 > start).map(row => row.rating.beerId))
       function countNote(rating, via) {
         const method = via === 'html' ? 'playwright' : 'llm'
         statNote(method, rating.beerId)
@@ -718,11 +738,11 @@ async function runCycle(settings, limit, reuseOnly, audit) {
           const update = { ...state.updates[id], attemptedAt: now, reason, via,
             nextAt: now + (rating || (!match.score && reason === 'unverified') ? refreshInterval : 3 * 3600000) }
           if (rating) {
-            if (!match.score) stats.newLinks++
+            if (!counted.has(id)) stats.newLinks++
             stats.checked++
             stats[via]++
             stats.checksByMethod[via === 'html' ? 'playwright' : 'llm']++
-            if (match.score == null) statNote(via === 'html' ? 'playwright' : 'llm', id)
+            statNote(via === 'html' ? 'playwright' : 'llm', id)
             if (match.score && rating.score !== match.score) stats.changes.push({ beerId: id, before: match.score, after: rating.score })
             Object.assign(update, rating, { verifiedAt: now, checkedOn: new Date(now).toISOString().slice(0, 10) })
           } else stats.failedChecks++
@@ -742,7 +762,12 @@ async function runCycle(settings, limit, reuseOnly, audit) {
   await metadataTask
   await flushMetadata()
   stats.finishedAt = new Date().toISOString()
-  stats.remaining = groups.length - stats.processed + refresh.length - stats.checked
+  const after = await census()
+  const finished = Date.now()
+  stats.unprocessed = groups.length - stats.processed + refresh.length - stats.checked - stats.failedChecks
+  stats.remaining = after.filter(row => !row.rating?.score || row.rating.needsReview || row.rating.statusUntappd === 'revisao' ||
+    (row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)) + 72 * 3600000 <= finished).length
+  stats.withScoreAfter = after.length - stats.remaining
   await appendFile(runLog, JSON.stringify(stats) + '\n')
   console.log('Fim Untappd: ' + JSON.stringify(stats))
   if (stats.outcomes.searchFailed || stats.outcomes.verificationFailed || stats.failedChecks) process.exitCode = 1
@@ -782,7 +807,7 @@ async function main() {
     ? undefined : JSON.parse((await readFile(local, 'utf8')).replace(/^\uFEFF/, ''))
   if (settings && !settings.enabled) throw new Error('Consulta local desativada.')
   const maximum = process.argv.find(arg => arg.startsWith('--discovery-limit='))?.split('=')[1]
-  const limit = Number(maximum ?? 216)
+  const limit = Number(maximum ?? 360)
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Limite inválido.')
   const watch = process.argv.includes('--watch')
   do {
@@ -790,7 +815,7 @@ async function main() {
     try {
       process.exitCode = 0
       const result = await runLocked(settings, limit, reuseOnly, audit)
-      if (result?.remaining > 0 && result.processed > 0 && result.processed > (result.outcomes.searchFailed ?? 0)) {
+      if (result?.unprocessed > 0 && result.processed > 0 && result.processed > (result.outcomes.searchFailed ?? 0)) {
         delay = 60_000
       }
     } catch (error) {

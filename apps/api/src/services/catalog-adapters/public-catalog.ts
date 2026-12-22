@@ -896,6 +896,37 @@ export async function collectPublicCatalog(source: CatalogSource, resumeOffers: 
 }
 
 
+// The category already verifies offers. The detail page has no h1 and its product image
+// uses the card's original CDN path plus resize parameters. Never import related items.
+function mamaeMetadata(html: string, url: URL): Pick<CatalogProduct, 'name' | 'imageUrl' | 'brewery' | 'abv' | 'style'> | undefined {
+  const $ = load(html);
+  const canonical = $('head link[rel="canonical"]');
+  const title = $('.show-product-details .show-product-name[itemprop="name"]');
+  const images = $('.show-product-images img.show-product-image[src]');
+  const detail = $('[id="show-product-description-0"] .show-product-description');
+  if (canonical.length !== 1 || canonical.attr('href') !== url.href ||
+      title.length !== 1 || images.length !== 1 || detail.length !== 1) return;
+  const name = repairRetailText(title.text().replace(/\s+/g, ' ').trim());
+  if (!name || !isIndividualBeer(name) || !/\d\s*ml\b/i.test(name)) return;
+  const photo = images.attr('src') ?? '';
+  const path = /^(https:\/\/cdn\.izap\.com\.br\/mamaebebidas\.com\.br\/plus\/images\?src=[^&#]+)(?:&(?:mode=max|width=\d+|height=\d+))*&?$/.exec(photo);
+  if (!path) return;
+  const imageUrl = path[1] + '&';
+
+  const lines = detail.find('p').map((_, p) => $(p).text().replace(/\s+/g, ' ').trim()).get();
+  const strengths = lines.filter(line => /^ABV\b/i.test(line));
+  const styles = lines.filter(line => /^ESTILO\b/i.test(line));
+  if (strengths.length > 1 || styles.length > 1) return;
+  const value = /^ABV\s*:\s*(\d{1,2}(?:[.,]\d+)?)\s*%$/i.exec(strengths[0] ?? '')?.[1];
+  const abv = value === undefined ? undefined : Number(value.replace(',', '.'));
+  const declared = /^ESTILO\s*:\s*([\p{L}][\p{L}\d /'&().+-]{1,69})$/iu.exec(styles[0] ?? '')?.[1];
+  const fromTitle = readBeerMetadata(name, '');
+  if (abv !== undefined && (abv > 25 || (fromTitle.abv !== undefined && fromTitle.abv !== abv))) return;
+  const style = fromTitle.style ?? readBeerMetadata('', styles[0] ?? '').style ?? declared;
+  if (abv === undefined && !style) return;
+  return { name, imageUrl, abv, style };
+}
+
 export function createProductMetadataLookup() {
   const policies = new Map<string, Promise<string>>();
   const paused = new Set<string>();
@@ -912,6 +943,10 @@ export function createProductMetadataLookup() {
       const delay = slot - Date.now();
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
       if (paused.has(url.origin)) return;
+      if (source.id === 'mamae-bebidas') {
+        if (url.search || !/^\/produtos\/(?:[^/]+\/)+[^/]+-\d+$/.test(url.pathname)) return;
+        return mamaeMetadata(await download(url), url);
+      }
       const product = readCatalogProduct(await download(url), url, source.format);
       if (product && isBeerOffer(product)) return {
         ...product, name: repairRetailText(product.name),

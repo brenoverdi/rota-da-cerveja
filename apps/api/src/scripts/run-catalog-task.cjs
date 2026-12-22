@@ -8,7 +8,7 @@ if (!['stock', 'ratings'].includes(mode)) throw new Error('Unsupported catalog t
 const stock = mode === 'stock'
 const args = stock
   ? ['apps/api/node_modules/tsx/dist/cli.mjs', 'apps/api/src/scripts/refresh-catalog.ts', '--nightly-once', '--stock-only']
-  : ['apps/web/dev/catalog-discover-untappd.mjs', '--public', '--retry-unreported', '--metadata-limit=36']
+  : ['apps/web/dev/catalog-discover-untappd.mjs', '--public', '--retry-unreported', '--metadata-limit=100']
 if (!stock && process.env.LOCALAPPDATA) {
   const draft = resolve(process.env.LOCALAPPDATA, 'RotaDaCerveja', 'untappd-rascunho-recuperacao.json')
   if (existsSync(draft)) args.push('--draft-file=' + draft)

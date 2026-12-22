@@ -6,10 +6,12 @@ export type IndexedOffer = CatalogProduct & {
 };
 export type RetailStore = {
   name: string; listing: string; offers: IndexedOffer[];
+  pendingOffers?: IndexedOffer[];
   skipped?: number; error?: string | null; coverage?: CatalogCoverage; startedAt?: string; checkedAt?: string;
 };
 export type RetailSnapshot = {
   schemaVersion: number; collectedAt: string; stores: RetailStore[]; history?: Record<string, Observation>;
+  admittedOffers?: string[];
 };
 
 export const stockLifetime = 36 * 3600000;

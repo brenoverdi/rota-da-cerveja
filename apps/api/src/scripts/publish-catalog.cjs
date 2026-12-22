@@ -4,7 +4,9 @@ const { createHash } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const prisma = require('../services/prisma/index.ts').default
 const { readCatalogRelease } = require('../services/catalog/catalog-release.ts')
-const { readPublicRetailCatalog } = require('../services/catalog/public-retail-catalog.ts')
+const { readPublicRetailCatalog, readRetailCatalogInputs } = require('../services/catalog/public-retail-catalog.ts')
+const { readRetailCatalog } = require('../services/catalog/retail-snapshot.ts')
+const { preparePublication, priorAdmissions, storeSize } = require('../services/catalog/publication.ts')
 
 async function measure(digest, now) {
   process.env.ROTA_CATALOG_RELEASE = digest
@@ -42,7 +44,19 @@ async function publish() {
   const collected = new Date(snapshot.collectedAt)
   const now = Date.now()
   if (!(now >= +collected && now - collected < 36 * 3600000)) throw Error('Invalid collection time')
-  const payload = gzipSync(JSON.stringify([snapshot, read('untappd-ratings'), { matches, metadata, updates }, read('retail-metadata.local')]))
+  const [old] = previous ? await readCatalogRelease(previous.digest) : []
+  if (old && Date.parse(old.collectedAt) > +collected) throw Error('Older collection')
+  const { blocks, corrections } = await readRetailCatalogInputs()
+  const data = [snapshot, read('untappd-ratings'), { matches, metadata, updates }, read('retail-metadata.local')]
+  // Use one immutable input for admission and publication, even while the next job updates local files.
+  const legacy = old && !old.admittedOffers
+    ? (await readRetailCatalog(blocks, true, now, false, corrections, { data: await readCatalogRelease(previous.digest) })).labels
+    : []
+  const { labels } = await readRetailCatalog(blocks, true, now, false, corrections, { data })
+  const prepared = preparePublication(snapshot, labels, priorAdmissions(old, legacy), now)
+  console.log('admission', { newLabels: prepared.newLabels, pendingLabels: prepared.pendingLabels })
+  data[0] = prepared.snapshot
+  const payload = gzipSync(JSON.stringify(data))
   const digest = createHash('sha256').update(payload).digest('hex')
   if (previous?.digest === digest) {
     await recordOrigins(snapshot)
@@ -54,13 +68,11 @@ async function publish() {
   console.log(counts)
   if (counts.some((v,i) => v < [1500,21,0,1700][i])) throw Error('Insufficient coverage')
   if (previous) {
-    const [old] = await readCatalogRelease(previous.digest)
-    if (Date.parse(old.collectedAt) > +collected) throw Error('Older collection')
     const before = await measure(previous.digest, now)
     if (counts.some((v,i) => v < before[i] * 0.9)) throw Error('Coverage drop')
     for (const shop of old.stores) {
       const current = snapshot.stores.find(s => s.listing === shop.listing)
-      if (!current || current.offers.length < shop.offers.length * 0.7) throw Error('Store regression')
+      if (!current || current.offers.length < storeSize(shop) * 0.7) throw Error('Store regression')
     }
   } else if (counts[2] < 1300) throw Error('Missing ratings')
   // Compare-and-swap prevents a concurrent collector from overwriting a newer release.

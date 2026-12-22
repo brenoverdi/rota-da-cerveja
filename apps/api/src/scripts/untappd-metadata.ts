@@ -1,9 +1,9 @@
 import { createProductMetadataLookup } from '../services/catalog-adapters/public-catalog';
 import { repairRetailText } from '../services/catalog-adapters/beer-metadata';
 import { publicCatalogSources } from '../services/catalog-adapters/retailer-sources';
-import { readPublicRetailCatalog } from '../services/catalog/public-retail-catalog';
+import { readRetailCatalogInputs } from '../services/catalog/public-retail-catalog';
 import prisma from '../services/prisma';
-import type { RetailMetadataObservation } from '../services/catalog/retail-snapshot';
+import { readRetailCatalog, type RetailMetadataObservation } from '../services/catalog/retail-snapshot';
 
 const titleKey = (name: string) => repairRetailText(name).normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -13,8 +13,9 @@ async function main() {
   const buffers: Buffer[] = [];
   for await (const chunk of process.stdin) buffers.push(Buffer.from(chunk));
   const recent = new Set<string>(JSON.parse(Buffer.concat(buffers).toString('utf8') || '[]'));
-  const { labels } = await readPublicRetailCatalog();
-  const candidates = labels.filter(label => !label.rating?.score &&
+  const { blocks, corrections } = await readRetailCatalogInputs();
+  const { labels } = await readRetailCatalog(blocks, true, Date.now(), false, corrections, { inventory: true });
+  const candidates = labels.filter(label => (!label.rating?.score || label.rating.needsReview || label.rating.statusUntappd === 'revisao') &&
     (!label.brewery || !label.style || label.abv === null)).flatMap(label => {
     const offers = label.presentations.flatMap(p => p.offers).filter(offer => !offer.discoveryExcluded && !recent.has(offer.url));
     return offers.slice(0, 1).map(offer => ({ label, offer }));

@@ -124,8 +124,12 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const productImageUrl = retailProductPhoto(raw.productPhotoUrl) ?? reviewedPhoto ?? retailProductPhoto(imageUrl);
       const entry = reviewedOffers.get(url);
       const known = entry && !entry.offer.comparisonExcluded && name === entry.offer.name && imageUrl === entry.offer.imageUrl ? entry.label : undefined;
+      const manual = exactReview(raw, reviews[url]);
+      const found = exactReview(raw, discovered[url]);
+      // Re-reading an unrelated ID does not validate its attachment to a particular shop.
+      // A freshly verified edition may replace a provisional import, never a confirmed override.
       const review = entry?.offer.comparisonExcluded ? undefined :
-        exactReview(raw, reviews[url]) ?? exactReview(raw, discovered[url]);
+        (manual?.needsReview || manual?.statusUntappd === 'revisao' ? found ?? manual : manual ?? found);
       const identityReview = review && review.statusUntappd !== 'revisao' && !review.needsReview ? review : undefined;
       const id = stableId(known?.id ?? (identityReview ? 'untappd:' + identityReview.beerId : 'offer:' + url));
       // If the shop changed a reviewed photo or title, require a fresh binding before consolidation.
@@ -233,13 +237,13 @@ export function currentRetailRating(rating: NonNullable<RetailLabel['rating']>, 
   return age >= 0 && age < 72 * 3600000;
 }
 
-export async function readRetailCatalog(blocks: readonly { kind: string; targetId: string }[] = [], activeOnly = false, now = Date.now(), includeStaleRatings = false, corrections: readonly RetailCorrection[] = []) {
+type RetailData = [RetailSnapshot | undefined, Record<string, Review>, DiscoveryData, Record<string, RetailMetadataObservation>];
+
+export async function readRetailCatalog(blocks: readonly { kind: string; targetId: string }[] = [], activeOnly = false, now = Date.now(), includeStaleRatings = false, corrections: readonly RetailCorrection[] = [], options: { data?: RetailData; inventory?: boolean } = {}) {
   const { path, ratingsPath, discoveredPath, metadataPath } = catalogFiles();
   const digest = catalogDigest();
   const emptyDiscovery: DiscoveryData = {};
-  const [snapshot, reviews, discovered, reviewedMetadata]: [
-    RetailSnapshot | undefined, Record<string, Review>, DiscoveryData, Record<string, RetailMetadataObservation>
-  ] = digest
+  const [snapshot, reviews, discovered, reviewedMetadata]: RetailData = options.data ?? (digest
     ? await (await import('./catalog-release')).readCatalogRelease(digest)
     : await Promise.all([
     recoverSnapshot(path),
@@ -249,7 +253,10 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
       .catch(() => emptyDiscovery) : emptyDiscovery,
     metadataPath ? readFile(metadataPath, 'utf8').then(value => JSON.parse(value) as Record<string, RetailMetadataObservation>)
       .catch(() => ({})) : {},
-  ]);
+  ]));
+  // Only operational readers may inspect candidates held outside the published storefront.
+  const pending = new Set(options.inventory ? snapshot?.stores.flatMap(store =>
+    (store.pendingOffers ?? []).map(offer => retailOfferFingerprint(offer))) : []);
   const hiddenShops = new Set(blocks.filter(block => block.kind === 'shop').map(block => block.targetId));
   const hiddenListings = new Set(publicCatalogSources.filter(source => hiddenShops.has(source.id)).map(source => source.listing));
   const hiddenOffers = new Set(blocks.filter(block => block.kind === 'offer').map(block => block.targetId));
@@ -257,7 +264,8 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
   const byOfferAndKind = new Map(corrections.map(row => [row.offerId + ':' + row.kind, row]));
   const stores = snapshot?.schemaVersion === 2 && Array.isArray(snapshot.stores) ? snapshot.stores.map(store => ({
     ...store,
-    offers: (Array.isArray(store.offers) ? store.offers : []).filter(offer => typeof offer?.url === 'string').map(offer =>
+    offers: (Array.isArray(store.offers) ? store.offers : []).concat(options.inventory ? store.pendingOffers ?? [] : [])
+      .filter(offer => typeof offer?.url === 'string').map(offer =>
       correctStock(offer, byOfferAndKind.get(retailOfferId(offer.url) + ':stock'), now, store.checkedAt ?? snapshot.collectedAt)),
   })) : [];
   const visibleSnapshot = snapshot && {
@@ -302,7 +310,8 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
     // A manually reviewed link never regroups labels. Hiding a rating leaves saved label IDs intact.
     if (!label.rating) continue;
     const key = String(label.rating.beerId);
-    if (hiddenRatings.has(key)) {
+    if (hiddenRatings.has(key) || (!options.inventory &&
+      (label.rating.needsReview || label.rating.statusUntappd === 'revisao'))) {
       delete label.rating;
       continue;
     }
@@ -323,6 +332,7 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
     !hiddenOffers.has(retailOfferId(key.split('\n', 1)[0]))));
   return {
     collectedAt: snapshot?.collectedAt ?? null,
+    pending,
     labels,
     history,
     shops: publicCatalogSources.filter(source => shopsWithOffers.has(source.id))

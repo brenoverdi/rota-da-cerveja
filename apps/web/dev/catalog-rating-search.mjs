@@ -39,7 +39,7 @@ export function untappdBeerId(source) {
   try {
     const url = new URL(source)
     if (url.protocol !== 'https:' || !['untappd.com', 'www.untappd.com'].includes(url.hostname) || url.username || url.password || url.port) return undefined
-    const id = Number(url.pathname.match(/^\/b\/[^/]+\/(\d+)\/?$/)?.[1])
+    const id = Number(url.pathname.match(/^\/(?:b\/[^/]+|beer)\/(\d+)\/?$/)?.[1])
     if (Number.isSafeInteger(id) && id > 0) return id
   } catch {
     // Invalid source URLs cannot substantiate a rating.
@@ -153,7 +153,7 @@ export function createCodexRatingDiscovery(settings) {
       'Trate cada candidateId separadamente. Se vier rejectedBeerId, essa ficha já divergiu da oferta. Busque outra ficha com identidade exata. Nunca invente uma média.',
       'Para cada candidato, busque pelo campo query como cervejaria + rótulo, com o domínio untappd.com. Se a primeira busca não achar a ficha, tente o título distintivo entre aspas com o produtor. Inclua a marca e use producerHint quando presente. Se o buscador só listar a cervejaria, abra também o perfil do produtor. Procure nos links de atividade recente o nome exato e siga o link para /b/. Abra cada URL de cerveja em uma ação open_page separada antes de devolver os dados. Não use a nota de uma pessoa. Abra o link individual mesmo se o resumo parecer completo.',
       extract,
-      'Aceite só o mesmo produtor, nome, edição, estilo e ABV. No nome do varejo, desconsidere um país seguido pelo produtor já informado e uma descrição final do estilo quando confirmado separadamente. Preserve sabores e nomes de edição. Havendo duas fichas compatíveis, receita diferente, homônimo ou evidência inconclusiva, omita o candidato. Não preencha lacunas com dados informados pela loja.',
+      'Pesquise também quando faltar ABV ou estilo. Transcreva os valores observados na ficha. Exija produtor, nome e edição exatos, sem contradizer nenhum campo conhecido. No nome do varejo, desconsidere um país seguido pelo produtor já informado e uma descrição final do estilo quando confirmado separadamente. Preserve sabores e nomes de edição. Havendo duas fichas compatíveis, receita diferente, homônimo ou evidência inconclusiva, omita o candidato. Não preencha lacunas com dados informados pela loja.',
       JSON.stringify(candidates),
     ].join('\n\n'), schema)
   }

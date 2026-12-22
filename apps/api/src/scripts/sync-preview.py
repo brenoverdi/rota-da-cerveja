@@ -11,9 +11,16 @@ folder = Path(os.environ["LOCALAPPDATA"]) / "RotaVercel"
 secret = folder / "preview-db.dpapi"
 api = Path(__file__).resolve().parents[2]
 url = win32crypt.CryptUnprotectData(bytes.fromhex(secret.read_text().strip()), None, None, None, 0)[1].decode("utf-16-le")
-env = dict(os.environ, DATABASE_URL=url, VERCEL_ENV="preview")
+env = dict(os.environ, DATABASE_URL=url + ("&" if "?" in url else "?") + "connect_timeout=40", VERCEL_ENV="preview")
 # Read the same visibility rules as the preview, even while local Docker is offline.
 if len(sys.argv) > 2:
+    if sys.argv[2] == "reconcile":
+        draft = Path(sys.argv[3]).resolve(strict=True)
+        if not draft.is_file() or draft.suffix.lower() != ".json":
+            raise ValueError("Invalid draft")
+        command = [sys.argv[1], "apps/web/dev/catalog-discover-untappd.mjs", "--public",
+                   "--reuse-only", "--draft-file=" + str(draft)]
+        sys.exit(subprocess.run(command, cwd=api.parents[1], env=env, timeout=300).returncode)
     if sys.argv[2] == "census":
         command = [sys.argv[1], "--import", "tsx", "src/scripts/untappd-queries.ts",
                    "--public", "--census", "--in-stock", "--compact"]
@@ -23,7 +30,7 @@ if len(sys.argv) > 2:
         sys.exit(0)
     if sys.argv[2] != "ratings":
         raise ValueError("Invalid mode")
-    args = [sys.argv[1], "apps/web/dev/catalog-discover-untappd.mjs", "--public", "--retry-unreported", "--metadata-limit=36"]
+    args = [sys.argv[1], "apps/web/dev/catalog-discover-untappd.mjs", "--public", "--retry-unreported", "--metadata-limit=100"]
     draft = folder.parent / "RotaDaCerveja" / "untappd-rascunho-recuperacao.json"
     if draft.is_file():
         args.append("--draft-file=" + str(draft))

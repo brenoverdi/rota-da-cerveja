@@ -6,7 +6,7 @@ async function main() {
   const census = process.argv.includes('--census');
   // The storefront applies moderation and manual edits. Keep expired IDs for revalidation.
   const inputs = process.argv.includes('--public') ? await readRetailCatalogInputs() : { blocks: [], corrections: [] };
-  const { labels } = await readRetailCatalog(inputs.blocks, inStockOnly, Date.now(), census, inputs.corrections);
+  const { labels } = await readRetailCatalog(inputs.blocks, inStockOnly, Date.now(), census, inputs.corrections, { inventory: true });
   const pendingOnly = process.argv.includes('--pending');
   const includeEvidence = process.argv.includes('--evidence');
   const queries = labels.filter(label => (census || label.untappdQuery) && (!pendingOnly || !label.rating?.score))
