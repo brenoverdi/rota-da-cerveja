@@ -175,6 +175,45 @@ it('keeps ingredients and both versions when reducing an explicit matching style
   expect(consolidateLabels([doppel('a', 'Doppel Ganger', 'Outro'), doppel('b', 'Doppelganger', 'Outro')])).toHaveLength(2);
 });
 
+it('binds only the two reviewed Haka listings and never promotes the 8% edition from a provisional rating', () => {
+  const pair = () => {
+    const a = label('54738e5f7f44b458ef844040', 'Cerveja Seven Hands Haka Double Hazy IPA 473 ml', 8);
+    const b = label('c752ccf33d51ba9b26685e51', 'Cerveja Seven Hands - Haka', 8);
+    for (const beer of [a, b]) Object.assign(beer, { brewery: 'Seven Hands', name: 'Haka', style: 'Double Hazy IPA' });
+    a.presentations[0].offers[0].sourceFingerprint = 'e7fefdb5d751e48efac4f8776876bccc7cdaef5195421352f1c552bcbeb0d6b1';
+    b.presentations[0].offers[0].sourceFingerprint = 'e94a94aa5715ac07ac969f5e24c97fc33bc7db6586fdf70bc07d68f90620cb37';
+    return [a, b] as const;
+  };
+  const rating = { beerId: 6080174, source: 'https://untappd.com/beer/6080174', score: 4, count: 100, checkedOn: '2026-12-22' };
+  const [a,b] = pair();
+  a.rating = { ...rating, needsReview: true };
+  const merged = consolidateLabels([a,b]);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].rating).toBeUndefined();
+  expect(merged[0].aliasIds).toContain(b.id);
+  expect(merged[0].presentations.flatMap(p => p.offers)).toHaveLength(2);
+  const [c,d] = pair();
+  d.rating = rating;
+  expect(consolidateLabels([c,d])[0].rating).toEqual(rating);
+  const [e,f] = pair();
+  e.rating = rating;
+  f.rating = { ...rating, beerId: 123 };
+  expect(consolidateLabels([e,f])).toHaveLength(2);
+  for (const change of [{ id: 'other' }, { abv: 7 }, { abv: null }, { edition: '2024' }, { style: 'Hazy IPA' }]) {
+    const [left,right] = pair();
+    expect(consolidateLabels([left, { ...right, ...change }])).toHaveLength(2);
+  }
+  for (const change of [{ sourceFingerprint: 'changed' }, { discoveryExcluded: true }, { abv: 7 }]) {
+    const [left,right] = pair();
+    Object.assign(right.presentations[0].offers[0], change);
+    expect(consolidateLabels([left,right])).toHaveLength(2);
+  }
+  const [left,right] = pair();
+  expect(consolidateLabels([left,right], new Set([left.id]))).toHaveLength(2);
+  right.presentations[0].offers.push({ ...right.presentations[0].offers[0], id: 'new', sourceFingerprint: 'not-reviewed' });
+  expect(consolidateLabels([left,right])).toHaveLength(2);
+});
+
 it('recognizes the explicit style suffix without erasing unverified variants', () => {
   const first = () => ({ ...label('a', 'Cerveja Casa - Teste', 8.6), style: 'Double Hazy IPA' });
   const second = (variant = '') => ({ ...label('b', 'Casa Teste ' + variant + ' Double NEIPA 473ml', 8.6), style: 'Double Hazy IPA' });
