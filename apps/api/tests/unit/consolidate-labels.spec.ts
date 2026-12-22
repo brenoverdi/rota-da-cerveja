@@ -176,17 +176,18 @@ it('keeps ingredients and both versions when reducing an explicit matching style
 });
 
 it('binds only the two reviewed Haka listings and never promotes the 8% edition from a provisional rating', () => {
+  const rating = { beerId: 6080174, source: 'https://untappd.com/beer/6080174', score: 4, count: 100, checkedOn: '2026-12-22' };
   const pair = () => {
     const a = label('54738e5f7f44b458ef844040', 'Cerveja Seven Hands Haka Double Hazy IPA 473 ml', 8);
     const b = label('c752ccf33d51ba9b26685e51', 'Cerveja Seven Hands - Haka', 8);
     for (const beer of [a, b]) Object.assign(beer, { brewery: 'Seven Hands', name: 'Haka', style: 'Double Hazy IPA' });
     a.presentations[0].offers[0].sourceFingerprint = 'e7fefdb5d751e48efac4f8776876bccc7cdaef5195421352f1c552bcbeb0d6b1';
     b.presentations[0].offers[0].sourceFingerprint = 'e94a94aa5715ac07ac969f5e24c97fc33bc7db6586fdf70bc07d68f90620cb37';
+    // Keep the listing's real review status so the independent style-only rule is not eligible.
+    a.rating = { ...rating, needsReview: true };
     return [a, b] as const;
   };
-  const rating = { beerId: 6080174, source: 'https://untappd.com/beer/6080174', score: 4, count: 100, checkedOn: '2026-12-22' };
   const [a,b] = pair();
-  a.rating = { ...rating, needsReview: true };
   const merged = consolidateLabels([a,b]);
   expect(merged).toHaveLength(1);
   expect(merged[0].rating).toBeUndefined();
