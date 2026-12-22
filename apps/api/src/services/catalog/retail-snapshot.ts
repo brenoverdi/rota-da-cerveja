@@ -82,7 +82,7 @@ function exactReview(offer: IndexedOffer, review?: Review) {
     typeof review.score === 'number' && Number.isFinite(review.score) && review.score > 0 && review.score <= 5;
   const validCount = countMissing ? !importedStatus :
     typeof review.count === 'number' && Number.isSafeInteger(review.count) && review.count > 0;
-  if (!importedStatus && offer.abv != null && review.abv != null && offer.abv !== review.abv) return;
+  if (offer.abv != null && review.abv != null && offer.abv !== review.abv) return;
   if (review.offerName !== offer.name || !imageMatches ||
       typeof review.beerName !== 'string' || typeof review.brewery !== 'string' ||
       !Number.isSafeInteger(review.beerId) || review.beerId <= 0 ||
@@ -90,8 +90,7 @@ function exactReview(offer: IndexedOffer, review?: Review) {
   try {
     const url = new URL(review.source);
     const canonicalId = /^\/b\/[^/]+\/(\d+)\/?$/.exec(url.pathname)?.[1];
-    const importedId = importedStatus ? /^\/beer\/(\d+)\/?$/.exec(url.pathname)?.[1] : undefined;
-    const sourceId = canonicalId ?? importedId;
+    const sourceId = canonicalId ?? /^\/beer\/(\d+)\/?$/.exec(url.pathname)?.[1];
     if (url.protocol === 'https:' && url.hostname === 'untappd.com' && !url.username && !url.password && !url.port &&
         !url.search && !url.hash && Number(sourceId) === review.beerId) return review;
   } catch {
@@ -124,8 +123,15 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       const productImageUrl = retailProductPhoto(raw.productPhotoUrl) ?? reviewedPhoto ?? retailProductPhoto(imageUrl);
       const entry = reviewedOffers.get(url);
       const known = entry && !entry.offer.comparisonExcluded && name === entry.offer.name && imageUrl === entry.offer.imageUrl ? entry.label : undefined;
-      const manual = exactReview(raw, reviews[url]);
-      const found = exactReview(raw, discovered[url]);
+      // Check the independently observed strength before an imported match can supply its own ABV.
+      const derived = readBeerMetadata(name, '');
+      const observation = metadata[url];
+      const details = observation?.source === url && observation.fingerprint === retailOfferFingerprint(raw) &&
+        Number.isFinite(Date.parse(observation.checkedAt)) ? observation : undefined;
+      const strength = typeof details?.abv === 'number' && details.abv >= 0 && details.abv <= 25 ? details.abv : undefined;
+      const evidence = { ...raw, abv: raw.abv ?? derived.abv ?? strength ?? known?.abv ?? undefined };
+      const manual = exactReview(evidence, reviews[url]);
+      const found = exactReview(evidence, discovered[url]);
       // Re-reading an unrelated ID does not validate its attachment to a particular shop.
       // A freshly verified edition may replace a provisional import, never a confirmed override.
       const review = entry?.offer.comparisonExcluded ? undefined :
@@ -136,14 +142,8 @@ export function groupRetailOffers(snapshot: RetailSnapshot, reviews: Record<stri
       if ((entry && !known) || (!review && (reviews[url] || discovered[url]))) isolated.add(id);
       const edition = (identityReview?.beerName ?? name).match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
       const indexedAt = raw.indexedAt ?? snapshot.collectedAt;
-      // Reparse previously collected titles too, without rewriting the retailer's evidence.
-      const derived = readBeerMetadata(name, '');
-      const observation = metadata[url];
-      const details = observation?.source === url && observation.fingerprint === retailOfferFingerprint(raw) &&
-        Number.isFinite(Date.parse(observation.checkedAt)) ? observation : undefined;
       const textStyle = typeof details?.style === 'string' && details.style.length <= 70 ? details.style : undefined;
       const textBrewery = typeof details?.brewery === 'string' && details.brewery.length <= 100 ? details.brewery : undefined;
-      const strength = typeof details?.abv === 'number' && details.abv >= 0 && details.abv <= 25 ? details.abv : undefined;
       const titleStyle = derived.style;
       const generic = ['IPA', 'Lager', 'Stout', 'Imperial Stout', 'Sour', 'West Coast IPA'];
       const specific = titleStyle && raw.style && generic.includes(raw.style) && titleStyle.endsWith(' ' + raw.style);

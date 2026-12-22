@@ -60,6 +60,26 @@ describe('publication of new beer editions', () => {
     expect((await read(next.snapshot, { verifiedAt: now - 73 * 3600000 })).labels[0].rating?.score).toBeNull();
   });
 
+  it('admits discovered /beer links only with the same Untappd ID and the observed strength', async () => {
+    for (const [source, expected] of [['https://untappd.com/beer/42', 1], ['https://untappd.com/beer/43', 0],
+      ['https://untappd.com/beer/42?x=1', 0], ['https://example.org/beer/42', 0]] as const) {
+      const found = { ...note, abv: 6, source };
+      const { labels } = await readRetailCatalog([], true, now, false, [], {
+        data: [raw(), {}, { matches: { [offer.url]: found } }, {}],
+      });
+      expect(preparePublication(raw(), labels, new Set(), now).newLabels).toBe(expected);
+    }
+  });
+
+  it('rejects a confirmed import with inconsistent strength', async () => {
+    const confirmed = { ...note, statusUntappd: 'confirmada' as const, abv: 7 };
+    const { labels } = await readRetailCatalog([], true, now, false, [], {
+      data: [raw(), { [offer.url]: confirmed }, {}, {}],
+    });
+    expect(labels[0].rating).toBeUndefined();
+    expect(preparePublication(raw(), labels, new Set(), now).newLabels).toBe(0);
+  });
+
   it('does not trust provisional, expired, wrong edition, hidden, inconsistent or empty ratings', async () => {
     for (const review of [{ needsReview: true }, { verifiedAt: now - 72 * 3600000 }, { beerName: 'Aurora 2024' },
       { abv: 7 }, { source: 'https://untappd.com/b/casa/43' }, { score: 0 }, { count: 0 }]) {
