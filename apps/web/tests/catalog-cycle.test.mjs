@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkKnown, checkKnownBatch, discoverWithFallback, planCensus, reconcileDraftMatches, recordDiscovery, replaceStateFile, takeDiscoveryBatch } from '../dev/catalog-discover-untappd.mjs'
+import { checkKnown, checkKnownBatch, discoverWithFallback, planCensus, reconcileDraftMatches, recordDiscovery, replaceStateFile, takeDiscoveryBatch, ratingCoverage } from '../dev/catalog-discover-untappd.mjs'
 import { createHtmlLookup, parseBeerPage } from '../dev/catalog-rating-html.mjs'
 
 const source = 'https://untappd.com/b/praca-aurora-2026/123'
@@ -17,6 +17,86 @@ const empty = { manual: {}, matches: {}, attempted: {}, updates: {} }
 const offer = { id: 'one', url: 'https://shop.example/one', name: 'Aurora 2026', imageUrl: 'label', indexedAt: '2026-12-16' }
 const known = { ...page, offerName: offer.name, offerImageUrl: offer.imageUrl, checkedOn: '2026-12-12' }
 const linked = { rating: known, evidence: [offer] }
+
+test('follows a single Untappd redirect for the same ID and still verifies the actual edition', async () => {
+  const short = 'https://untappd.com/beer/123'
+  for (const [status, location] of [[301, source], [302, '/b/praca-aurora-2026/123'], [307, source], [308, source]]) {
+    const calls = []
+    const direct = createHtmlLookup({ allowed: true, gapMs: 0, request: async (url, options) => {
+      calls.push([url, options.redirect])
+      return url === short ? new Response(null, { status, headers: { location } })
+        : new Response(html, { headers: { 'content-type': 'text/html' } })
+    } })
+    const [picked] = await discoverWithFallback([{ ...candidate, sourceHint: short }], direct)
+    assert.equal(picked.rating?.source, source)
+    assert.deepEqual(calls, [[short, 'manual'], [source, 'manual']])
+    const [wrong] = await discoverWithFallback([{ ...candidate, sourceHint: short, abv: 6.1 }], direct)
+    assert.equal(wrong.rating, undefined)
+  }
+})
+
+test('does not follow unsafe or repeated redirects, including a changed beer ID', async () => {
+  const short = 'https://untappd.com/beer/123'
+  for (const location of ['//example.org/b/beer/123', '/beer/124', 'http://untappd.com/b/beer/123',
+    'https://user@untappd.com/b/beer/123', source + '?q=x', source + '#x', '/search', short, 'http://[']) {
+    let calls = 0
+    const direct = createHtmlLookup({ allowed: true, gapMs: 0, request: async () => {
+      calls++
+      return new Response(null, { status: 301, headers: { location } })
+    } })
+    assert.equal(await direct({ sourceHint: short }), undefined)
+    assert.equal(calls, 1, location)
+  }
+  let calls = 0
+  const loop = createHtmlLookup({ allowed: true, gapMs: 0, request: async () => {
+    calls++
+    return new Response(null, { status: 301, headers: { location: calls === 1 ? source : short } })
+  } })
+  assert.equal(await loop({ sourceHint: short }), undefined)
+  assert.equal(calls, 2)
+})
+
+test('keeps overdue confirmed scores apart from provisional records, missing scores and new discoveries', () => {
+  const current = { ...known, verifiedAt: now - 71 * hour }
+  const expired = { ...known, beerId: 456, source: source.replace(/123$/, '456'), verifiedAt: now - 72 * hour }
+  const coverage = ratingCoverage([{ rating: current }, { rating: expired }, { rating: { ...current, statusUntappd: 'revisao' } },
+    { rating: { ...current, score: null } }, {}, { rating: { ...current, verifiedAt: now + hour } }], now)
+  assert.equal(coverage.withScore, 2)
+  assert.equal(coverage.overdue, 1)
+  assert.equal(coverage.remaining, 4)
+  assert.deepEqual([...coverage.counted], [123, 456])
+})
+
+test('retries an omitted provisional URL and uses only the newly verified observation for refresh', () => {
+  const provisional = { ...known, statusUntappd: 'revisao', source: 'https://untappd.com/beer/123', beerName: 'Unconfirmed' }
+  const last = { ...candidate, ...offer, time: now - hour, reason: 'unreported', solo: true, matchingVersion: 6 }
+  const input = { ...empty, manual: { [offer.url]: provisional }, attempted: { [offer.id]: last } }
+  const pending = { ...candidate, beer: candidate.beerName, evidence: [offer], rating: provisional }
+  const queue = planCensus([pending], input, now)
+  assert.equal(queue.eligible[0][0].sourceHint, provisional.source)
+  assert.equal(queue.refresh.length, 0)
+  assert.equal(queue.summary.withScore, 0)
+  const retry = planCensus([pending], { ...input, attempted: { one: { ...last, reason: 'searchFailed', nextAt: now + hour } } }, now)
+  assert.equal(retry.eligible.length, 0)
+  const verified = planCensus([{ ...linked, rating: { beerId: 123, source, score: 4.14, checkedOn: known.checkedOn } }],
+    { ...input, matches: { [offer.url]: known } }, now)
+  assert.equal(verified.refresh[0].beerName, known.beerName)
+})
+
+test('batches only pinned lookups and requires the opened ID for each candidate, even with identical titles', async () => {
+  const pinned = { ...candidate, sourceHint: source, solo: true }
+  const sibling = { ...pinned, candidateId: 'bb', sourceHint: 'https://untappd.com/beer/456' }
+  const queue = [[pinned], [sibling], [candidate]]
+  const batch = takeDiscoveryBatch(queue)
+  assert.equal(batch.length, 2)
+  assert.deepEqual(queue, [[candidate]])
+  const results = await discoverWithFallback(batch.flat(), async () => undefined, async () => ({
+    opened: new Set([123, 456]),
+    items: [{ ...page, candidateId: 'aa' }, { ...page, candidateId: 'bb' }],
+  }))
+  assert.equal(results[0].rating.beerId, 123)
+  assert.equal(results[1].rating, undefined)
+})
 
 test('a direct lookup pins the domain, page and score to the requested official beer ID', async () => {
   assert.equal(page.score, 4.14)
@@ -75,8 +155,10 @@ test('census has no 180 item ceiling, includes incomplete offers and deduplicate
 
 test('refresh starts early in the 72h window and failures do not renew observations', () => {
   const pending = updates => planCensus([linked], { ...empty, manual: { [offer.url]: known }, updates: { 123: updates } }, now).refresh.length
-  assert.equal(pending({ verifiedAt: now - 59 * hour }), 0)
-  assert.equal(pending({ verifiedAt: now - 60 * hour }), 1)
+  assert.equal(pending({ verifiedAt: now - 47 * hour }), 0)
+  assert.equal(pending({ verifiedAt: now - 48 * hour }), 1)
+  assert.equal(pending({ verifiedAt: now - 48 * hour, attemptedAt: now - 48 * hour, nextAt: now + 12 * hour }), 1)
+  assert.equal(pending({ verifiedAt: now - 49 * hour, attemptedAt: now - hour, nextAt: now + 2 * hour }), 0)
   assert.equal(pending({ verifiedAt: now - 73 * hour, attemptedAt: now - 2 * hour }), 1)
   assert.equal(pending({ attemptedAt: now - 1000 }), 0)
 })

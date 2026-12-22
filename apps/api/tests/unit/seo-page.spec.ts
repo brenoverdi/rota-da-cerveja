@@ -1,8 +1,84 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderPage } from '../../src/modules/seo/views/page';
-import { collections, guidePage, sitemapPaths } from '../../src/modules/seo/use-cases/public-pages';
+import { buildSeoCatalog, collections, guidePage, productPage, sitemapPaths } from '../../src/modules/seo/use-cases/public-pages';
 import { guides } from '../../src/modules/seo/models/editorial';
+import type { RetailLabel, RetailOffer } from '../../src/services/catalog/retail-snapshot';
+
+describe('respostas públicas sobre preços por edição', () => {
+  const collectedAt = '2026-12-22T01:15:00Z';
+  const now = Date.parse(collectedAt);
+  const origin = 'https://rota.example';
+  const shops = ['A & B', 'C', 'Reservada'].map((name, i) => ({
+    id: 'loja-' + i, name, logoUrl: '', websiteUrl: 'https://loja.example',
+  }));
+  function beer(id: string, price: number): RetailLabel {
+    const offers = [price, price + 1, 1.99].map((amount, i) => ({
+      id: id + i, stock: 'in_stock', price: amount, observedAt: collectedAt, shopId: shops[i].id, shop: shops[i].name,
+    } as RetailOffer));
+    return { id, name: 'Rubi ' + id, edition: '2024', brewery: 'Brasileira', style: 'IPA', abv: 5.2,
+      indexedAt: collectedAt, presentations: [{ id, volumeMl: 500, container: 'Lata', offers }] };
+  }
+  const catalog = (...labels: RetailLabel[]) => buildSeoCatalog({ labels, shops, collectedAt }, now);
+
+  it('responde onde comprar sem revelar preços ou nomes reservados e separa os volumes', () => {
+    const label = beer('a', 25);
+    label.presentations.push({ id: 'b', volumeMl: 350, container: 'Garrafa', offers: [label.presentations[0].offers.splice(1, 1)[0]] });
+    const page = productPage(catalog(label), 'a', origin)!;
+    const html = renderPage(page, origin).replaceAll('\u00a0', ' ');
+    expect(html).toContain('data-age-check');
+    expect(html).toContain('Rubi a · 2024');
+    expect(html).toContain('onde comprar');
+    expect(html).toContain('2 lojas');
+    expect(html).toContain('href="/lojas/loja-0">A &amp; B</a>');
+    expect(html).toContain('R$ 50,00 por litro');
+    expect(html).toContain('R$ 74,29 por litro');
+    expect(html).toContain('21/12/2026');
+    expect(html).toContain('href="/guias/como-comparar-preco-de-cerveja"');
+    expect(html).not.toMatch(/Reservada|1[,.]99|AggregateOffer/);
+  });
+
+  it('remove preços sem estoque e omite o cálculo por litro sem volume', () => {
+    const label = beer('b', 25);
+    const pack = label.presentations[0];
+    pack.volumeMl = null;
+    pack.offers[1].stock = 'out_of_stock';
+    const html = renderPage(productPage(catalog(label), 'b', origin)!, origin);
+    expect(html).toContain('1 loja');
+    expect(html).not.toMatch(/por litro|26,00|1[,.]99|Infinity/);
+    pack.offers[0].observedAt = '2026-11-30T12:00:00Z';
+    const stale = productPage(catalog(label), 'b', origin)!;
+    expect(stale.indexable).toBe(false);
+    expect(stale.description).toContain('Sem oferta');
+    expect(stale.body).not.toContain('R$');
+  });
+
+  it('mostra a mediana por volume com uma observação por rótulo, somente para amostra suficiente', () => {
+    const labels = [beer('a', 10), beer('b', 20), beer('c', 35), beer('d', 90)];
+    labels[3].presentations[0].volumeMl = 350;
+    const style = () => collections(catalog(...labels), 'estilos', 'ipa')!.body.replaceAll('\u00a0', ' ');
+    expect(style()).toContain('Quanto custa uma cerveja IPA');
+    expect(style()).toContain('3 rótulos de 500 ml');
+    expect(style()).toContain('R$ 20,00 por unidade');
+    expect(style()).toContain('21/12/2026');
+    expect(style()).not.toContain('1,99');
+    labels[2].presentations[0].volumeMl = null;
+    expect(style()).not.toContain('mediana');
+  });
+
+  it('identifica uma nota histórica com data e fonte, sem usá-la em dados estruturados', () => {
+    const label = beer('c', 25);
+    label.rating = { beerId: 7, score: 3.8, source: 'https://untappd.com/b/rubi/7', count: 125,
+      checkedOn: '2026-12-15', stale: true, statusUntappd: 'confirmada' };
+    const page = productPage(catalog(label), 'c', origin)!;
+    expect(page.body).toContain('Nota histórica');
+    expect(page.body).toContain('<time datetime="2026-12-15">15/12/2026</time>');
+    expect(page.body).toContain('https://untappd.com/b/rubi/7');
+    expect(JSON.stringify(page.structured)).not.toContain('3.8');
+    label.rating.needsReview = true;
+    expect(productPage(catalog(label), 'c', origin)!.body).not.toContain('untappd.com');
+  });
+});
 
 it('keeps the catalog discoverable before Vue starts and protects it with the age gate', () => {
   const home = readFileSync(new URL('../../../web/index.html', import.meta.url), 'utf8');
@@ -13,7 +89,7 @@ it('keeps the catalog discoverable before Vue starts and protects it with the ag
   expect(home).toContain('<main class="rota-intro">');
   expect(home).not.toContain('R$');
   for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias', 'premium', 'parcerias',
-    'estilos/ipa', 'guias/como-comparar-preco-de-cerveja']) {
+    'estilos/ipa', 'estilos/pilsen', 'estilos/stout', 'estilos/sour', 'guias/como-comparar-preco-de-cerveja']) {
     expect(home).toContain('href="/' + path + '"');
   }
 });

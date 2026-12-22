@@ -45,14 +45,26 @@ export function parseBeerPage(html, source) {
 export function createHtmlLookup({ allowed = false, request = fetch, gapMs = 2500, accept } = {}) {
   let blockedUntil = 0
   let next = 0
-  async function get(url) {
+  async function get(url, redirected = false) {
     if (!allowed || Date.now() < blockedUntil || new URL(url).origin !== origin) return
     const slot = Math.max(next, Date.now())
     next = slot + gapMs
     if (slot > Date.now()) await wait(slot - Date.now())
     if (Date.now() < blockedUntil) return
-    const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(12000),
+    const response = await request(url, { redirect: 'manual', signal: AbortSignal.timeout(12000),
       headers: { 'User-Agent': 'RotaDaCerveja/1.0', Accept: 'text/html' } })
+    if ([301, 302, 307, 308].includes(response.status)) {
+      // Short /beer/ID links resolve to the canonical product. Never follow a search
+      // redirect or switch host, ID or edition. A second redirect is inconclusive.
+      await response.body?.cancel()
+      const beerId = untappdBeerId(url)
+      const location = response.headers.get('location')
+      if (redirected || !beerId || !location) return
+      let target
+      try { target = new URL(location, url) } catch { return }
+      if (target.origin !== origin || target.href === url || untappdBeerId(target.href) !== beerId) return
+      return get(target.href, true)
+    }
     if ([401, 403, 429].includes(response.status)) {
       const after = response.headers.get('retry-after')
       const until = Number.isFinite(Number(after)) ? Date.now() + Number(after) * 1000 : Date.parse(after)

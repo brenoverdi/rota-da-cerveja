@@ -37,7 +37,7 @@ export type RetailLabel = {
   abv: number | null;
   indexedAt: string;
   imageUrl?: string;
-  rating?: Pick<Review, 'beerId' | 'source' | 'score' | 'count' | 'checkedOn' | 'verifiedAt' | 'statusUntappd' | 'needsReview'>;
+  rating?: Pick<Review, 'beerId' | 'source' | 'score' | 'count' | 'checkedOn' | 'verifiedAt' | 'statusUntappd' | 'needsReview'> & { stale?: boolean };
   presentations: { id: string; aliasIds?: string[]; volumeMl: number | null; container: string | null; offers: RetailOffer[] }[];
 };
 
@@ -242,9 +242,16 @@ export async function retailCatalogRevision() {
   return { sources: sourceRevision, files, release: catalogDigest() };
 }
 
+export const ratingRefreshWindow = 72 * 3600000;
+
+function observationTime(rating: { checkedOn: string; verifiedAt?: number }, now: number) {
+  const date = Date.parse(rating.checkedOn);
+  const time = rating.verifiedAt ?? date;
+  return date <= now && Number.isFinite(time) && time > 0 && time <= now ? time : NaN;
+}
+
 export function currentRetailRating(rating: NonNullable<RetailLabel['rating']>, now: number) {
-  const age = now - (rating.verifiedAt ?? Date.parse(rating.checkedOn));
-  return age >= 0 && age < 72 * 3600000;
+  return now - observationTime(rating, now) < ratingRefreshWindow;
 }
 
 type RetailData = [RetailSnapshot | undefined, Record<string, Review>, DiscoveryData, Record<string, RetailMetadataObservation>];
@@ -326,16 +333,20 @@ export async function readRetailCatalog(blocks: readonly { kind: string; targetI
       continue;
     }
     const update = discovered.updates?.[key];
-    if (update?.checkedOn && (update.verifiedAt ?? Date.parse(update.checkedOn)) >=
+    if (update?.checkedOn && observationTime({ ...update, checkedOn: update.checkedOn }, now) >=
         (label.rating.verifiedAt ?? Date.parse(label.rating.checkedOn)) &&
         typeof update.score === 'number' && update.score > 0 && update.score <= 5 &&
         typeof update.count === 'number' && Number.isSafeInteger(update.count) && update.count >= Math.max(1, label.rating.count ?? 0)) {
       // Re-reading the official ID can change the score, while the match still belongs to the reviewed offer.
       label.rating = { ...label.rating, score: update.score, count: update.count, checkedOn: update.checkedOn, verifiedAt: update.verifiedAt };
     }
-    if (activeOnly && !includeStaleRatings && !currentRetailRating(label.rating, now)) {
-      // Keep the ID for matching, but never rank a stale or unverified score.
-      label.rating = { ...label.rating, score: null, count: null };
+    if (!includeStaleRatings && !currentRetailRating(label.rating, now)) {
+      // Refresh failures do not revoke a confirmed binding or advance its observation date.
+      if (!Number.isFinite(observationTime(label.rating, now))) {
+        label.rating = { ...label.rating, score: null, count: null };
+      } else if (label.rating.score && label.rating.count && !label.rating.needsReview && label.rating.statusUntappd !== 'revisao') {
+        label.rating.stale = true;
+      }
     }
   }
   const history = Object.fromEntries(Object.entries(snapshot?.history ?? {}).filter(([key]) =>

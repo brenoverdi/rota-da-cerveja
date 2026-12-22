@@ -15,6 +15,25 @@ function members(label: RetailLabel) {
   return label.presentations.flatMap(p => p.offers.map(o => o.sourceFingerprint));
 }
 
+// Compare the same live offers under the same moderation rules. A new match elsewhere
+// must not mask a lost rating, and a sold-out edition must not block an inventory update.
+export function assertRatingContinuity(previous: RetailLabel[], next: RetailLabel[]) {
+  const byOffer = new Map<string, RetailLabel>();
+  for (const label of next) for (const key of members(label)) byOffer.set(key, label);
+  for (const label of previous) {
+    const rating = label.rating;
+    if (!rating?.score || rating.needsReview || rating.statusUntappd === 'revisao') continue;
+    const keys = members(label);
+    const candidate = byOffer.get(keys[0]);
+    if (!candidate || !keys.every(key => byOffer.get(key) === candidate)) continue;
+    const current = candidate.rating;
+    if (!current?.score || current.beerId !== rating.beerId || current.needsReview || current.statusUntappd === 'revisao' ||
+        (current.verifiedAt ?? Date.parse(current.checkedOn)) < (rating.verifiedAt ?? Date.parse(rating.checkedOn))) {
+      throw new Error('Rating regression ' + rating.beerId);
+    }
+  }
+}
+
 // Bootstrap only from the last public inventory. An empty ledger is meaningful.
 // The key includes the original title, photo, producer, style and ABV, never just a reused retailer URL.
 export function priorAdmissions(previous: RetailSnapshot | undefined, live: RetailLabel[]) {

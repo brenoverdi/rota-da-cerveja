@@ -38,7 +38,8 @@ function outputSchema(fields) {
 export function untappdBeerId(source) {
   try {
     const url = new URL(source)
-    if (url.protocol !== 'https:' || !['untappd.com', 'www.untappd.com'].includes(url.hostname) || url.username || url.password || url.port) return undefined
+    if (url.protocol !== 'https:' || !['untappd.com', 'www.untappd.com'].includes(url.hostname) ||
+        url.username || url.password || url.port || /[?#]/.test(url.href)) return undefined
     const id = Number(url.pathname.match(/^\/(?:b\/[^/]+|beer)\/(\d+)\/?$/)?.[1])
     if (Number.isSafeInteger(id) && id > 0) return id
   } catch {

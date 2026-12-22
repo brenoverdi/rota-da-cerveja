@@ -277,7 +277,7 @@ onUnmounted(() => {
         <div class="frame hero-inner">
           <div class="hero-copy">
             <h1>Encontre sua próxima <em>cerveja.</em></h1>
-            <p>Busque pelo rótulo ou pela cervejaria e compare preço e disponibilidade nas lojas.</p>
+            <p>Compare preços de cervejas artesanais e veja quais lojas têm o rótulo que você procura.</p>
           </div>
           <img class="hero-art" src="/rota-degustacao.jpg" width="1536" height="1024" alt="" fetchpriority="high">
         </div>

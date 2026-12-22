@@ -134,7 +134,7 @@ describe('commercial retail comparison', () => {
   });
 });
 
-it('expires public stock, preserves operator history and hides stale scores without dropping a known ID', async () => {
+it('expires public stock but keeps the last confirmed score and its original date through a failed refresh', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'rota-fresh-'));
   const file = join(folder, 'snapshot.json');
   const ratings = join(folder, 'ratings.json');
@@ -148,7 +148,9 @@ it('expires public stock, preserves operator history and hides stale scores with
   try {
     const now = Date.parse(snapshot.collectedAt);
     const [active] = (await readRetailCatalog([], true, now)).labels;
-    expect(active.rating).toMatchObject({ beerId: review.beerId, score: null });
+    expect(active.rating).toMatchObject({ beerId: review.beerId, score: review.score, checkedOn: '2026-12-10', stale: true });
+    expect(ratingGap(active)).toBe('Revalidar nota');
+    expect(ratingCoverage([active])).toMatchObject({ rated: 1, stale: 1, refresh: 0 });
     expect((await readRetailCatalog([], true, now, true)).labels[0].rating?.score).toBe(review.score);
     expect((await readRetailCatalog([], true, now + 36 * 3600000)).labels).toHaveLength(0);
     expect((await readRetailCatalog()).labels).toHaveLength(1);
@@ -163,6 +165,26 @@ it('expires public stock, preserves operator history and hides stale scores with
   }
 });
 
+it('keeps failures and invalid dates from replacing evidence and respects review and moderation', async () => {
+  const now = Date.parse(snapshot.collectedAt);
+  const observed = { ...review, checkedOn: '2026-12-14', verifiedAt: now - 72 * 3600000 };
+  const read = async (entry = observed, change = {}, hidden = false) => {
+    const blocks = hidden ? [{ kind: 'rating', targetId: String(entry.beerId) }] : [];
+    return (await readRetailCatalog(blocks, true, now, false, [], {
+      data: [snapshot, { [bcs.url]: entry }, { updates: { [entry.beerId]: change } }, {}],
+    })).labels[0].rating;
+  };
+  expect(await read(observed, { attemptedAt: now })).toMatchObject({ stale: true, score: review.score, verifiedAt: observed.verifiedAt });
+  const update = { verifiedAt: now, score: 3.92, count: review.count + 1, checkedOn: review.checkedOn };
+  expect(await read(observed, { ...update, verifiedAt: now + 1 })).toMatchObject({ stale: true, score: review.score });
+  expect(await read(observed, { ...update, checkedOn: 'invalid' })).toMatchObject({ stale: true, score: review.score });
+  expect(await read(observed, update)).toMatchObject(update);
+  expect((await read(observed, update))?.stale).toBeFalsy();
+  expect((await read({ ...observed, verifiedAt: now + 1 }))?.score).toBeNull();
+  expect(await read(Object.assign({}, observed, { needsReview: true }), update)).toBeUndefined();
+  expect(await read(observed, update, true)).toBeUndefined();
+});
+
 it('counts active labels once across shops and distinguishes missing data from expired scores', () => {
   const [label] = groupRetailOffers(snapshot, {});
   const ready = { ...label, style: 'IPA', brewery: 'Praça', abv: 0 };
@@ -170,7 +192,7 @@ it('counts active labels once across shops and distinguishes missing data from e
   const missing = { ...ready, style: null };
   expect(ratingGap(missing)).toBe('Conferir estilo');
   expect(ratingCoverage([ready, missing, { ...ready, rating }, { ...ready, rating: { ...rating, score: null } }]))
-    .toEqual({ total: 4, pending: 1, missingData: 1, rated: 1, refresh: 1 });
+    .toEqual({ total: 4, pending: 1, missingData: 1, rated: 1, stale: 0, refresh: 1 });
 });
 
 it('separates cached searches when the list of shops changes for the same snapshot', async () => {

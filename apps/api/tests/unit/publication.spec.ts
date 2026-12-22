@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { publicCatalogSources } from '../../src/services/catalog-adapters/retailer-sources';
-import { preparePublication, priorAdmissions, storeSize } from '../../src/services/catalog/publication';
+import { assertRatingContinuity, preparePublication, priorAdmissions, storeSize } from '../../src/services/catalog/publication';
 import { readRetailCatalog } from '../../src/services/catalog/retail-snapshot';
 import { isIndividualBeer } from '../../src/services/catalog-adapters/beer-metadata';
 import type { RetailSnapshot } from '../../src/services/catalog/retail-history';
@@ -57,7 +57,21 @@ describe('publication of new beer editions', () => {
     const next = preparePublication(input, (await read(input, {})).labels, ledger, now);
     expect(next.newLabels).toBe(1);
     expect((await read(next.snapshot, {})).labels[0].rating?.score).toBe(3.8);
-    expect((await read(next.snapshot, { verifiedAt: now - 73 * 3600000 })).labels[0].rating?.score).toBeNull();
+    expect((await read(next.snapshot, { verifiedAt: now - 73 * 3600000 })).labels[0].rating).toMatchObject({ score: 3.8, stale: true });
+  });
+
+  it('blocks loss, ID substitution or rollback on the same live offer even if other ratings increased', async () => {
+    const before = (await read(raw(), {})).labels;
+    const changedPrice = raw({ ...offer, price: 20 });
+    const missing = (await read(changedPrice)).labels;
+    const changedId = (await read(raw(), { beerId: 99, source: 'https://untappd.com/beer/99' })).labels;
+    const older = (await read(raw(), { verifiedAt: now - 1 })).labels;
+    for (const after of [missing, changedId, older]) expect(() => assertRatingContinuity(before, after)).toThrow('Rating regression');
+    expect(() => assertRatingContinuity(before, [])).not.toThrow();
+    const updated = (await read(changedPrice, { score: 3.79 })).labels;
+    expect(() => assertRatingContinuity(before, updated)).not.toThrow();
+    const reused = (await read(raw({ ...offer, name: 'Aurora 2026' }))).labels;
+    expect(() => assertRatingContinuity(before, reused)).not.toThrow();
   });
 
   it('admits discovered /beer links only with the same Untappd ID and the observed strength', async () => {

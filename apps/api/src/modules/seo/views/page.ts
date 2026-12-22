@@ -6,6 +6,7 @@ export function escapeHtml(value: string | number) {
 
 export type EditorialPage = {
   path: string; title: string; description: string; body: string;
+  searchTitle?: string;
   indexable?: boolean; structured?: object[];
   image?: { path: string; alt: string };
   guide?: 'index' | 'article';
@@ -23,7 +24,7 @@ export function renderPage(page: EditorialPage, origin?: string) {
     }).replace(/</g, '\\u003c') + '</script>' : '';
   return '<!doctype html><html lang="pt-BR" data-age-check><head>' +
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>' + escapeHtml(title + ' | Rota da Cerveja') + '</title><meta name="description" content="' + escapeHtml(description) + '">' +
+    '<title>' + escapeHtml((page.searchTitle ?? title) + ' | Rota da Cerveja') + '</title><meta name="description" content="' + escapeHtml(description) + '">' +
     '<meta name="robots" content="' + (indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow') + '">' +
     (canonical ? '<link rel="canonical" href="' + escapeHtml(canonical) + '"><meta property="og:url" content="' + escapeHtml(canonical) + '">' : '') +
     '<meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="Rota da Cerveja">' +

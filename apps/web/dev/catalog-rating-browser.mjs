@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { setTimeout as wait } from 'node:timers/promises'
+import { untappdBeerId } from './catalog-rating-search.mjs'
 
 const require = createRequire(new URL('../../api/package.json', import.meta.url))
 const browserOrigin = 'https://untappd.com'
@@ -43,7 +44,10 @@ export function createPlaywrightLookup({ onUnavailable = () => {}, gapMs = 2500 
       if (delay > 0) await wait(delay)
       next = Date.now() + gapMs
       const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 })
-      if (!response || !publicBeerPage(page.url())) return new Response(null, { status: 502 })
+      const pinned = untappdBeerId(url)
+      if (!response || !publicBeerPage(page.url()) || (pinned && untappdBeerId(page.url()) !== pinned)) {
+        return new Response(null, { status: 502 })
+      }
       const status = response.status()
       transientFailures = 0
       if ([401, 403, 429].includes(status) || /^(?:just a moment|access denied|attention required)/i.test(await page.title())) {

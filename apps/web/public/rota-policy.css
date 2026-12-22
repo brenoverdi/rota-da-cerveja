@@ -12,6 +12,13 @@ html[data-age-check] body > :not(dialog.rota-policy) {display:none!important}
 .rota-directory {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px;padding:24px 18px;background:#f6f5ee;color:#18382d;font:600 15px/1.5 system-ui,sans-serif}
 .rota-directory a {display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.25em;text-decoration:underline;color:inherit}
 .rota-directory a:hover {color:#80611f}
+.rota-prices {padding:32px 18px 22px;background:#eeefe4;text-align:center;color:#18382d;font:16px/1.5 system-ui,sans-serif}
+.rota-prices h2 {margin:0;font:700 clamp(1.4rem,3vw,2rem)/1.15 Georgia,serif;letter-spacing:-.03em}
+.rota-prices p {margin:10px auto 16px;max-width:62ch}
+.rota-prices nav {display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.rota-prices a {display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fffdf6;border:1px solid #bdc9b9;border-radius:8px;color:inherit;font-weight:650;font-size:.94rem;text-decoration:none}
+.rota-prices a:last-child {padding:0 8px;border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:.2em}
+.rota-prices a:hover,.rota-prices a:focus-visible {background:#18382d;color:#fffdf6}
 .rota-policy {font: 16px/1.5 system-ui,sans-serif;color:#193e32;box-sizing:border-box}
 .rota-policy a,.rota-policy button {color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .rota-policy p {margin:10px 0 16px}

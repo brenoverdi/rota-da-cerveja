@@ -384,7 +384,7 @@ onUnmounted(() => {
           <div><dt>Lojas com coleta completa</dt><dd>{{ count.format(dashboard.inventory.completeShops) }} <span>de {{ count.format(dashboard.shops.length) }}</span></dd></div>
           <div><dt>Ofertas em estoque</dt><dd>{{ count.format(dashboard.inventory.inStock) }} <span>de {{ count.format(dashboard.inventory.offers) }}</span></dd></div>
           <div><dt>Preços recentes</dt><dd>{{ count.format(totalPrices) }} <span>de {{ count.format(dashboard.inventory.offers) }}</span></dd></div>
-          <div><dt>Rótulos com nota válida</dt><dd>{{ count.format(dashboard.ratings.rated) }} <span>de {{ count.format(dashboard.ratings.total) }}</span></dd></div>
+          <div><dt>Rótulos com nota confirmada</dt><dd>{{ count.format(dashboard.ratings.rated) }} <span>de {{ count.format(dashboard.ratings.total) }}</span></dd></div>
         </dl>
 
         <nav class="tabs" aria-label="Áreas do backoffice">
@@ -408,14 +408,15 @@ onUnmounted(() => {
           <div class="section-head">
             <div>
               <h2 id="coverage-title">Cobertura por loja</h2>
-              <p>Estoque e preço ficam a confirmar quando a observação vence após 36 horas. A cobertura inclui ofertas ocultas. As notas valem por 72 horas e contam uma vez por rótulo em estoque na vitrine.</p>
+              <p>Após 36 horas, o estoque e o preço precisam de nova confirmação. A cobertura inclui ofertas ocultas. Cada rótulo em estoque na vitrine conta uma vez. Após 72 horas, a última nota confirmada continua visível com a data da consulta.</p>
             </div>
-            <button type="button" class="outline" :disabled="working" @click="showShop('', 'unrated')">Ver ofertas sem nota</button>
+              <button type="button" class="outline" :disabled="working" @click="showShop('', 'unrated')">Ver pendências de nota</button>
           </div>
           <div class="section-head">
             <div>
               <h3>Notas pendentes por edição</h3>
-              <p>{{ count.format(dashboard.ratings.refresh) }} para revalidar ·
+              <p>Das notas confirmadas, {{ count.format(dashboard.ratings.stale ?? 0) }} aguardam atualização.</p>
+              <p>{{ count.format(dashboard.ratings.refresh) }} com ficha sem média ·
                 {{ count.format(dashboard.ratings.pending) }} para conferir ·
                 {{ count.format(dashboard.ratings.missingData) }} com dados incompletos</p>
             </div>
@@ -481,9 +482,9 @@ onUnmounted(() => {
                   <dd>
                     <span class="metric-value">{{ count.format(shop.ratings.rated) }} <small>de {{ count.format(shop.ratings.total) }}</small></span>
                     <progress :value="shop.ratings.rated" :max="shop.ratings.total || 1" :aria-label="'Rótulos com nota válida em ' + shop.name"></progress>
-                    <p v-if="shop.ratings.total">{{ count.format(shop.ratings.missingData) }} com dados incompletos · {{ count.format(shop.ratings.refresh) }} a revalidar</p>
+                    <p v-if="shop.ratings.total">{{ count.format(shop.ratings.missingData) }} com dados incompletos · {{ count.format(shop.ratings.stale ?? 0) }} notas com mais de 72 h</p>
                     <p v-else>Sem rótulos disponíveis na vitrine.</p>
-                    <button v-if="shop.ratings.rated < shop.ratings.total" type="button" class="metric-link" :disabled="working" @click="showShop(shop.id, 'unrated')">Ver sem nota</button>
+                    <button v-if="shop.ratings.rated < shop.ratings.total || shop.ratings.stale" type="button" class="metric-link" :disabled="working" @click="showShop(shop.id, 'unrated')">Ver pendências de nota</button>
                   </dd>
                 </div>
               </dl>
@@ -563,7 +564,7 @@ onUnmounted(() => {
                 <option value="all">Todas</option>
                 <option value="stock-pending">Estoque a confirmar</option>
                 <option value="price-pending">Preço a confirmar</option>
-                <option value="unrated">Em estoque sem nota válida</option>
+                <option value="unrated">Notas pendentes ou a atualizar</option>
                 <option value="hidden">Oferta ou nota oculta</option>
               </select>
             </label>
@@ -590,7 +591,7 @@ onUnmounted(() => {
                         <a :href="row.rating.source" target="_blank" rel="noopener noreferrer">{{ row.rating.score?.toLocaleString('pt-BR') ?? 'Ficha' }}</a>
                         <button class="outline" :disabled="working" @click="chooseAction('rating', String(row.rating.beerId), !row.hiddenRating, 'nota de ' + row.name)">{{ row.hiddenRating ? 'Restaurar nota' : 'Ocultar nota' }}</button>
                       </template>
-                      <small v-if="row.ratingGap">{{ row.ratingGap }}</small>
+                      <small v-if="row.ratingGap">{{ row.ratingGap }}<template v-if="row.rating?.stale"> · Última consulta em {{ row.rating.checkedOn.slice(0, 10).split('-').reverse().join('/') }}</template></small>
                     </td>
                     <td>
                       <small>{{ row.publicOffer ? 'Na vitrine' : 'Fora da vitrine' }}<span v-if="row.hiddenByShop"> · Loja oculta</span></small>

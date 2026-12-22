@@ -1,7 +1,7 @@
 import { currentPrice, currentStockState, latestPriceChange } from '../../../services/catalog/retail-history';
 import { ratingCoverage, ratingCoverageByShop, ratingGap, ratingQueue } from './rating-coverage';
 import { AppError } from '../../../middlewares/error.middleware';
-import { currentRetailRating, readRetailCatalog, searchText } from '../../../services/catalog/retail-snapshot';
+import { readRetailCatalog, searchText } from '../../../services/catalog/retail-snapshot';
 import { readPublicRetailCatalog, readRetailCatalogInputs } from '../../../services/catalog/public-retail-catalog';
 import { untappdRatingSource } from '../../../services/catalog/retail-corrections';
 import { listBackofficeChanges, listCatalogCorrections, saveCatalogCorrection } from '../../../services/db/catalog/catalog-corrections.db';
@@ -89,8 +89,7 @@ export async function backofficeOffers(filters: BackofficeOfferFilters) {
       const observedAt = offer.observedAt ?? observationDates.get(offer.shopId);
       const stock = currentStockState(offer, now, observedAt);
       const priceConfirmed = currentPrice(offer, now, observedAt);
-      const rating = label.rating && !currentRetailRating(label.rating, now)
-        ? { ...label.rating, score: null, count: null } : label.rating ?? null;
+      const rating = label.rating ?? null;
       const hiddenRating = Boolean(rating && hidden.has('rating:' + rating.beerId));
       const awaitingRating = catalog.pending?.has(offer.sourceFingerprint) ?? false;
       const publicOffer = stock === 'in_stock' && !hiddenByShop && !hiddenOffer && !awaitingRating;

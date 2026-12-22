@@ -12,7 +12,7 @@ function offersFor(label: RetailLabel, shopId?: string, presentationId?: string)
     .flatMap(presentation => presentation.offers.filter(offer => offer.stock === 'in_stock' && (!shopId || offer.shopId === shopId))
       .map(offer => ({
         labelId: label.id, name: label.name, brewery: label.brewery, style: label.style,
-        rating: label.rating?.score ?? null, presentationId: presentation.id, volumeMl: presentation.volumeMl,
+        rating: label.rating?.stale ? null : label.rating?.score ?? null, presentationId: presentation.id, volumeMl: presentation.volumeMl,
         shopId: offer.shopId, shop: offer.shop, cents: Math.round(offer.price * 100),
       }))).sort((a, b) => a.cents - b.cents || a.shopId.localeCompare(b.shopId));
 }

@@ -1,5 +1,6 @@
 import { freeOffers } from '../../catalog/use-cases/catalog-view';
 import { readPublicRetailCatalog } from '../../../services/catalog/public-retail-catalog';
+import { untappdRatingSource } from '../../../services/catalog/retail-corrections';
 import { searchText, type RetailLabel, type RetailOffer } from '../../../services/catalog/retail-snapshot';
 import { guides, stylePages } from '../models/editorial';
 import { escapeHtml, linkList, type EditorialPage } from '../views/page';
@@ -7,6 +8,8 @@ import { escapeHtml, linkList, type EditorialPage } from '../views/page';
 const pageSize = 36;
 const stockWindowMs = 36 * 3_600_000;
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
+const timestamp = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' });
 const catalogAction = '<p><a class="action" href="/">Buscar e comparar no catálogo</a></p>';
 const slug = (text: string) => searchText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 const fullName = (label: RetailLabel) => [label.brewery, label.name, label.edition && !label.name.includes(label.edition) ? label.edition : null].filter(Boolean).join(' · ');
@@ -66,8 +69,53 @@ type Entry = SeoCatalog['entries'][number];
 
 function checked(when?: string) {
   return when && Number.isFinite(Date.parse(when))
-    ? 'Atualizado em ' + new Date(when).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + ' (Brasília)'
+    ? 'Atualizado em ' + timestamp.format(Date.parse(when)) + ' (Brasília)'
     : 'Horário de atualização indisponível';
+}
+
+function pricePerLitre(price: number, volume: number | null) {
+  return volume && volume > 0 ? ' · ' + money.format(price * 1000 / volume) + ' por litro' : '';
+}
+
+function stylePrice(name: string, entries: Entry[]) {
+  // Compare like volumes and count a label only once, regardless of the number of stores.
+  const volumes = new Map<number, Map<string, RetailOffer>>();
+  for (const { label, fresh } of entries) {
+    for (const { volumeMl, offers } of label.presentations) {
+      if (!volumeMl || volumeMl <= 0) continue;
+      for (const offer of offers) {
+        if (!fresh.includes(offer) || !offer.observedAt) continue;
+        const byLabel = volumes.get(volumeMl) ?? new Map<string, RetailOffer>();
+        if (offer.price < (byLabel.get(label.id)?.price ?? Infinity)) byLabel.set(label.id, offer);
+        volumes.set(volumeMl, byLabel);
+      }
+    }
+  }
+  const sample = [...volumes].sort(([v1, a], [v2, b]) => b.size - a.size || v1 - v2)[0];
+  if (!sample || sample[1].size < 3) return '';
+  const [volume, byLabel] = sample;
+  const offers = [...byLabel.values()].sort((a, b) => a.price - b.price);
+  const middle = Math.floor(offers.length / 2);
+  const median = (offers[middle].price + offers[Math.floor((offers.length - 1) / 2)].price) / 2;
+  const dates = offers.map(offer => Date.parse(offer.observedAt!));
+  const start = day.format(Math.min(...dates));
+  const end = day.format(Math.max(...dates));
+  return '<section><h2>Quanto custa uma cerveja ' + escapeHtml(name) + '?</h2>' +
+    '<p>Entre ' + labelCount(offers.length) + ' de ' + volume + ' ml, a mediana foi de <strong>' +
+    money.format(median) + ' por unidade</strong>' + pricePerLitre(median, volume) + '.</p>' +
+    '<p class="source">Preços de ' + (start === end ? start : start + ' a ' + end) + ' (Brasília). ' +
+    'Usamos o menor preço de cada rótulo entre as ofertas visíveis no plano gratuito, sem frete. ' +
+    '<a href="/guias/como-comparar-preco-de-cerveja">Como comparar outros volumes</a></p></section>';
+}
+
+function ratingLine(rating: RetailLabel['rating']) {
+  if (!rating || !rating.score || rating.needsReview || rating.statusUntappd === 'revisao') return '';
+  const link = untappdRatingSource(rating.source);
+  const date = rating.checkedOn?.slice(0, 10) ?? '';
+  if (!link || link.beerId !== rating.beerId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))) return '';
+  return '<p>' + (rating.stale ? 'Nota histórica do' : 'Nota do') + ' <a href="' + escapeHtml(link.source) +
+    '" target="_blank" rel="noopener noreferrer">Untappd</a> · ' + rating.score.toLocaleString('pt-BR') +
+    ' de 5 em <time datetime="' + date + '">' + date.split('-').reverse().join('/') + '</time></p>';
 }
 
 function listLabels(entries: Entry[]) {
@@ -102,7 +150,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
   if (!label) return;
   const path = productPath(label);
   const title = fullName(label);
-  const facts = [label.brewery, label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV'].filter(Boolean).join(' · ');
+  const facts = [label.style, label.abv === null ? null : label.abv.toLocaleString('pt-BR') + '% ABV'].filter(Boolean).join(' · ');
   const allowed = freeOffers(label);
   const presentations = label.presentations.flatMap(presentation => {
     const offers = presentation.offers.filter(offer => allowed.has(offer) && data.isFresh(offer));
@@ -110,13 +158,23 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
   });
   const brewery = data.breweries.find(item => item.path === '/cervejarias/' + slug(label.brewery ?? ''));
   const style = data.styles.find(item => item.entries.length && item.matches.test(label.style ?? ''));
+  const shops = new Map(presentations.flatMap(item => item.offers).map(offer => [offer.shopId, offer.shop]));
+  const storeCount = shops.size === 1 ? '1 loja' : shops.size + ' lojas';
+  const availability = shops.size
+    ? 'O plano gratuito mostra ' + storeCount + ' com estoque (' + [...shops.values()].join(' e ') + ').'
+    : 'Sem oferta com estoque recente confirmado para esta ficha.';
+  const shopLink = (offer: RetailOffer) => {
+    const shop = data.stores.find(item => item.id === offer.shopId);
+    return shop ? '<a href="' + escapeHtml(shop.path) + '">' + escapeHtml(offer.shop) + '</a>' : escapeHtml(offer.shop);
+  };
   const trail = '<p class="trail"><a href="/cervejas">Cervejas</a>' +
     (brewery ? ' / <a href="' + brewery.path + '">' + escapeHtml(brewery.name) + '</a>' : '') +
     (style ? ' / <a href="' + style.path + '">' + escapeHtml(style.name) + '</a>' : '') + '</p>';
   const visibleOffers = presentations.map(presentation =>
     '<h2>' + escapeHtml([presentation.container, presentation.volumeMl ? presentation.volumeMl + ' ml' : null].filter(Boolean).join(' · ') || 'Ofertas consultadas') + '</h2>' +
     '<ul class="cards">' + presentation.offers.map(offer =>
-      '<li><strong>' + escapeHtml(offer.shop) + '</strong><p>' + money.format(offer.price) + ' por unidade</p><small>' + checked(offer.observedAt) + '</small></li>',
+      '<li><strong>' + shopLink(offer) + '</strong><p>' + money.format(offer.price) + ' por unidade' +
+      pricePerLitre(offer.price, presentation.volumeMl) + '</p><small>' + checked(offer.observedAt) + '</small></li>',
     ).join('') + '</ul>',
   ).join('');
   const indexable = data.entries.some(entry => entry.label.id === label.id);
@@ -135,13 +193,13 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     { '@type': 'ListItem', position: 2 + Number(Boolean(brewery)) + Number(Boolean(style)), name: title, item: origin + path },
   ];
   return {
-    path, title, description: [title, facts, 'Compare preços por embalagem e confira a disponibilidade nas lojas.'].filter(Boolean).join('. '),
-    body: trail + (visibleOffers || '<p>Sem oferta com estoque recente confirmado para esta ficha.</p>') +
-      '<p class="source">Preço e disponibilidade observados na coleta. O valor final e a entrega são confirmados pela loja.</p>' +
-      (label.rating?.score != null && !label.rating.needsReview && label.rating.statusUntappd !== 'revisao' ? '<p>Fonte: Untappd ' +
-        '<a href="' + escapeHtml(label.rating.source) + '" target="_blank" rel="noopener noreferrer">' +
-        escapeHtml(label.rating.score.toLocaleString('pt-BR')) + ' de 5</a></p>' : '') +
-      '<p><a class="action" href="/?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>',
+    path, title, searchTitle: shops.size ? title + ' — preço e onde comprar' : title,
+    description: [title, facts, availability].filter(Boolean).join('. '),
+    body: trail + visibleOffers + ratingLine(label.rating) +
+      '<p><a class="action" href="/?rotulo=' + label.id + '">Abrir ficha no catálogo</a></p>' +
+      '<p class="source">Confirme o preço final, o frete e o estoque na loja. ' +
+      '<a href="/guias/como-comparar-preco-de-cerveja">Como comparar embalagens</a> · ' +
+      '<a href="/guias/como-conferir-estoque-e-frete">Como calcular o total com frete</a></p>',
     indexable,
     structured: indexable && breadcrumbs ? [
       { '@type': 'BreadcrumbList', itemListElement: breadcrumbs },
@@ -177,7 +235,8 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
     path: row.path, title: kind === 'estilos' ? 'Cervejas ' + row.name : 'Cervejas · ' + row.name,
     description: 'description' in row && typeof row.description === 'string'
       ? row.description : 'Veja os rótulos e as ofertas recentes de ' + row.name + ' no catálogo da Rota.',
-    body: (related.length ? '<nav aria-label="Guias sobre o estilo">' +
+    body: (kind === 'estilos' ? stylePrice(row.name, row.entries) : '') +
+      (related.length ? '<nav aria-label="Guias sobre o estilo">' +
       linkList(related.map(guide => ({ path: '/guias/' + guide.slug, title: guide.title }))) + '</nav>' : '') +
       listLabels(row.entries) + (kind === 'lojas' && !row.entries.length
       ? '<p>Esta loja tem estoque no catálogo. Alguns preços são exclusivos do Premium.</p>' : '') + catalogAction,

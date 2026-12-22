@@ -1,6 +1,6 @@
 import type { RetailLabel } from '../../../services/catalog/retail-snapshot';
 
-// Accept the same visible, in-stock labels as the storefront, with expired scores already suppressed.
+// Refreshes are tracked separately from missing matches. A stale score is still an observed score.
 function missingFields(label: RetailLabel) {
   const evidence = label.presentations.flatMap(presentation => presentation.offers);
   return [!label.brewery && 'cervejaria', !label.style && 'estilo', label.abv == null && 'teor alcoólico',
@@ -9,6 +9,7 @@ function missingFields(label: RetailLabel) {
 
 export function ratingGap(label: RetailLabel) {
   if (label.rating?.needsReview || label.rating?.statusUntappd === 'revisao') return 'Nota em revisão';
+  if (label.rating?.stale) return 'Revalidar nota';
   if (label.rating?.score != null) return null;
   if (label.rating?.beerId) return 'Revalidar nota';
   const fields = missingFields(label);
@@ -18,10 +19,13 @@ export function ratingGap(label: RetailLabel) {
 }
 
 export function ratingCoverage(labels: RetailLabel[]) {
-  const result = { total: labels.length, rated: 0, pending: 0, missingData: 0, refresh: 0 };
+  const result = { total: labels.length, rated: 0, pending: 0, missingData: 0, refresh: 0, stale: 0 };
   for (const label of labels) {
     if (label.rating?.needsReview || label.rating?.statusUntappd === 'revisao') result.pending++;
-    else if (label.rating?.score != null) result.rated++;
+    else if (label.rating?.score != null) {
+      result.rated++;
+      if (label.rating.stale) result.stale++;
+    }
     else if (label.rating?.beerId) result.refresh++;
     else if (missingFields(label).length) result.missingData++;
     else result.pending++;

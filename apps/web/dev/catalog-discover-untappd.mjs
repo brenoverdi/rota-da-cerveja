@@ -11,6 +11,7 @@ import { createHtmlLookup } from './catalog-rating-html.mjs'
 import { matchesCatalogOffer } from '../src/data/catalog-ratings.mjs'
 
 const refreshInterval = 60 * 3_600_000
+const recheckKnownAfter = 48 * 3_600_000
 const candidatesPerSearch = 4
 const maxSearches = 3
 
@@ -32,7 +33,7 @@ function limitRatingSearches() {
     startNext()
   })
 }
-const matchingVersion = 6
+const matchingVersion = 7
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const local = resolve(root, 'apps/web/dev/catalog-untappd.local.json')
 const data = resolve(root, 'apps/web/src/data')
@@ -288,6 +289,11 @@ export async function verifyDiscoveredBatch(search, candidates) {
   const pending = []
   for (const [index, candidate] of candidates.entries()) {
     const found = items.filter(row => row.candidateId === candidate.candidateId)
+    const pinned = untappdBeerId(inputs[index].sourceHint)
+    if (pinned && found.length === 1 && found[0].beerId !== pinned) {
+      result.push({ reason: 'verificationFailed', hint: inputs[index].sourceHint })
+      continue
+    }
     const observation = found.length === 1 ? assessDiscoveredRating(candidate, found[0], opened)
       : { reason: found.length ? 'multipleResults' : 'unreported' }
     if (observation.reason && found.length === 1 && untappdBeerId(found[0].source) === found[0].beerId &&
@@ -355,12 +361,32 @@ export function exactOfferGroups(offers) {
     // Keep retail variants that mention different ingredients, releases or other wording separate.
     const variant = text(offer.name).replace(/^(?:cerveja|chopp) /, '')
       .replace(/\b\d+\s*(?:ml|cl)\b/g, '').replace(/\b(?:lata|garrafa|long neck)\b/g, '').replace(/\s+/g, ' ').trim()
-    const key = JSON.stringify([identity, variant, Boolean(offer.imageUrl), Boolean(offer.excluded), Boolean(offer.solo)])
+    const key = JSON.stringify([identity, variant, Boolean(offer.imageUrl), Boolean(offer.excluded),
+      Boolean(offer.solo), untappdBeerId(offer.sourceHint)])
     const group = groups.get(key)
     if (group) group.push(offer)
     else groups.set(key, [offer])
   }
   return [...groups.values()]
+}
+
+// A 72-hour deadline schedules revalidation. It does not erase the last
+// confirmed observation or turn a successful refresh into a new discovery.
+export function ratingCoverage(rows, now) {
+  const counted = new Set()
+  let withScore = 0, overdue = 0
+  for (const { rating } of rows) {
+    if (!rating || rating.needsReview || rating.statusUntappd === 'revisao' ||
+        !Number.isFinite(rating.score) || rating.score <= 0 || rating.score > 5 ||
+        !Number.isSafeInteger(rating.count) || rating.count < 1 ||
+        !rating.beerId || untappdBeerId(rating.source) !== rating.beerId) continue
+    const verified = rating.verifiedAt ?? Date.parse(rating.checkedOn)
+    if (!Number.isFinite(verified) || verified > now) continue
+    counted.add(rating.beerId)
+    withScore++
+    if (now - verified >= 72 * 3600000) overdue++
+  }
+  return { counted, withScore, overdue, remaining: rows.length - withScore }
 }
 
 export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
@@ -369,16 +395,15 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
   const reused = []
   const lookup = reviewedRatingIndex([...Object.values(state.manual), ...Object.values(state.matches)])
   const missing = { brewery: 0, style: 0, abv: 0, image: 0 }
-  const summary = { missing, underReview: 0, activeLabels: rows.length, withId: 0, withScore: 0, withoutId: 0, insufficientMetadata: 0, excluded: 0 }
+  const { counted, withScore, overdue } = ratingCoverage(rows, now)
+  const summary = { missing, underReview: 0, activeLabels: rows.length, withId: 0, withScore, overdue, withoutId: 0, insufficientMetadata: 0, excluded: 0 }
   for (const row of rows) {
     const provisional = row.rating?.needsReview || row.rating?.statusUntappd === 'revisao'
     if (provisional) summary.underReview++
     if (row.rating?.beerId && !provisional) {
       summary.withId++
-      const verified = row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)
-      if (row.rating.score > 0 && verified + 72 * 3600000 > now) summary.withScore++
       const entry = row.evidence.map(o => [state.manual[o.url], state.matches[o.url]]
-        .find(m => m?.beerId === row.rating.beerId && matchesCatalogOffer(o, m))).find(Boolean)
+        .find(m => m?.beerId === row.rating.beerId && !m.needsReview && m.statusUntappd !== 'revisao' && matchesCatalogOffer(o, m))).find(Boolean)
       if (!entry || untappdBeerId(entry.source) !== entry.beerId) {
         summary.excluded++
         continue
@@ -387,7 +412,10 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
       const checkedAt = Math.max(last?.verifiedAt || 0, entry.verifiedAt || 0,
         Date.parse(entry.checkedOn) || 0, Date.parse(last?.checkedOn) || 0)
       // A failed attempt never advances freshness. Reserve time to recover before hour 72.
-      if ((!row.rating.score || now - checkedAt >= refreshInterval) && now >= (last?.nextAt ?? ((last?.attemptedAt ?? 0) + 3600000))) {
+      // Older successful checkpoints scheduled a 60h wait. Preserve backoff for actual failures.
+      const retryAt = last?.attemptedAt && last.attemptedAt > checkedAt
+        ? last.nextAt ?? last.attemptedAt + 3600000 : 0
+      if ((!row.rating.score || now - checkedAt >= recheckKnownAfter) && now >= retryAt) {
         known.set(entry.beerId, { ...entry, ...row.rating, checkedAt })
       }
       continue
@@ -418,11 +446,13 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
         !candidate.excluded && candidate.imageUrl && beerIdentity(candidate, true) &&
         now - last.time < refreshInterval)
       // Reconsider previously observed links once after a matching fix. Re-open the page for fresh evidence.
-      const revisedMatch = same && last.matchingVersion !== matchingVersion && ['title', 'producer', 'style'].includes(last.reason)
+      const importedHint = provisional && row.rating.beerId && untappdBeerId(row.rating.source) === row.rating.beerId
+        ? row.rating.source : undefined
+      const revisedMatch = same && last.matchingVersion !== matchingVersion &&
+        (['title', 'producer', 'style'].includes(last.reason) || (importedHint && last.reason === 'unreported'))
       const retryHint = ((same && (revisedMatch || ['officialPage', 'verificationFailed'].includes(last.reason))) || (last?.reason === 'metadataRequired' && last.name === candidate.name && last.imageUrl === candidate.imageUrl && last.query === candidate.query)) && untappdBeerId(last.hint) ? last.hint : undefined
       // A provisional import is a search lead only. Verify the page and the full identity anew.
-      const sourceHint = retryHint ?? (provisional && !same && untappdBeerId(row.rating.source) === row.rating.beerId
-        ? row.rating.source : undefined)
+      const sourceHint = retryHint ?? importedHint
       // Isolated retry only when a batch omitted a candidate. Provider failures retain their backoff.
       const soloDelay = retryUnreported ? 3600000 : 6 * 3600000
       const due = same && (solo ? last.time + soloDelay : last.nextAt ?? last.time + refreshInterval)
@@ -439,7 +469,7 @@ export function planCensus(rows, state, now, { retryUnreported = false } = {}) {
   // Every label stays in the census. Only spend a search when the verifier can accept a result.
   const groups = exactOfferGroups(pending)
   const eligible = groups.filter(([offer]) => !offer.excluded && offer.imageUrl && beerIdentity(offer, true))
-  return { refresh, groups, eligible, reused, summary }
+  return { refresh, groups, eligible, reused, summary, counted }
 }
 
 export async function discoverWithFallback(batch, direct, search) {
@@ -549,6 +579,12 @@ export function recordDiscovery(state, group, result, stats, now) {
 }
 
 export function takeDiscoveryBatch(queued) {
+  // The model can open a small batch of known URLs together. Keep these out
+  // of broad searches and preserve isolated retries for omitted text queries.
+  if (queued[0]?.[0].sourceHint) {
+    const end = queued.slice(0, candidatesPerSearch).findIndex(([candidate]) => !candidate.sourceHint)
+    return queued.splice(0, end < 0 ? candidatesPerSearch : end)
+  }
   const size = queued[0]?.[0].solo ? 1 : candidatesPerSearch
   const nextSolo = queued.slice(0, size).findIndex(([candidate]) => candidate.solo)
   return queued.splice(0, nextSolo > 0 ? nextSolo : size)
@@ -656,7 +692,7 @@ async function runCycle(settings, limit, reuseOnly, audit) {
   const plan = planCensus(rows, { ...state, manual }, start, {
     retryUnreported: process.argv.includes('--retry-unreported'),
   })
-  const { summary, refresh, eligible: groups, reused } = plan
+  const { summary, refresh, eligible: groups, reused, counted } = plan
   const stats = { ...summary, deferredGroups: plan.groups.length - groups.length, startedAt: new Date(start).toISOString(), dueDiscovery: groups.length,
     dueRefresh: refresh.length, soloRetries: groups.filter(([offer]) => offer.solo).length, reused: reused.length, processed: 0, newLinks: 0, checked: 0, failedChecks: 0,
     html: 0, llm: 0, notesByMethod: { playwright: 0, llm: 0 }, checksByMethod: { playwright: 0, llm: 0 }, changes: [], outcomes: {} }
@@ -691,7 +727,6 @@ async function runCycle(settings, limit, reuseOnly, audit) {
       // Keep browser work queued while model responses are pending. limitRatingSearches
       // still caps the model at three calls and the browser still uses one paced tab.
       const maxWorkers = maxSearches * 2
-      const counted = new Set(rows.filter(row => row.rating?.score != null && !row.rating.needsReview && row.rating.statusUntappd !== 'revisao' && (row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)) + 72 * 3600000 > start).map(row => row.rating.beerId))
       function countNote(rating, via) {
         const method = via === 'html' ? 'playwright' : 'llm'
         statNote(method, rating.beerId)
@@ -736,7 +771,7 @@ async function runCycle(settings, limit, reuseOnly, audit) {
           const { rating, reason, via } = results[index]
           const id = match.beerId
           const update = { ...state.updates[id], attemptedAt: now, reason, via,
-            nextAt: now + (rating || (!match.score && reason === 'unverified') ? refreshInterval : 3 * 3600000) }
+            nextAt: now + (rating || (!match.score && reason === 'unverified') ? recheckKnownAfter : 3 * 3600000) }
           if (rating) {
             if (!counted.has(id)) stats.newLinks++
             stats.checked++
@@ -765,9 +800,10 @@ async function runCycle(settings, limit, reuseOnly, audit) {
   const after = await census()
   const finished = Date.now()
   stats.unprocessed = groups.length - stats.processed + refresh.length - stats.checked - stats.failedChecks
-  stats.remaining = after.filter(row => !row.rating?.score || row.rating.needsReview || row.rating.statusUntappd === 'revisao' ||
-    (row.rating.verifiedAt ?? Date.parse(row.rating.checkedOn)) + 72 * 3600000 <= finished).length
-  stats.withScoreAfter = after.length - stats.remaining
+  const coverage = ratingCoverage(after, finished)
+  stats.remaining = coverage.remaining
+  stats.withScoreAfter = coverage.withScore
+  stats.overdueAfter = coverage.overdue
   await appendFile(runLog, JSON.stringify(stats) + '\n')
   console.log('Fim Untappd: ' + JSON.stringify(stats))
   if (stats.outcomes.searchFailed || stats.outcomes.verificationFailed || stats.failedChecks) process.exitCode = 1

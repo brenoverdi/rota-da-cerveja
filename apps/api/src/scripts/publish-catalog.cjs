@@ -6,13 +6,14 @@ const prisma = require('../services/prisma/index.ts').default
 const { readCatalogRelease } = require('../services/catalog/catalog-release.ts')
 const { readPublicRetailCatalog, readRetailCatalogInputs } = require('../services/catalog/public-retail-catalog.ts')
 const { readRetailCatalog } = require('../services/catalog/retail-snapshot.ts')
-const { preparePublication, priorAdmissions, storeSize } = require('../services/catalog/publication.ts')
+const { assertRatingContinuity, preparePublication, priorAdmissions, storeSize } = require('../services/catalog/publication.ts')
 
 async function measure(digest, now) {
   process.env.ROTA_CATALOG_RELEASE = digest
   const { labels, shops } = await readPublicRetailCatalog(now)
-  return [labels.length, shops.length, labels.filter(x => x.rating?.score).length,
+  const counts = [labels.length, shops.length, labels.filter(x => x.rating?.score).length,
     labels.flatMap(x => x.presentations.flatMap(p => p.offers)).length]
+  return { counts, labels }
 }
 
 // The offer ID uses the same canonical URL as the storefront and moderation.
@@ -64,11 +65,13 @@ async function publish() {
   }
   // Check before promotion. Old releases are immutable and can be selected again.
   await prisma.$executeRaw`INSERT INTO catalog_releases (digest, payload) VALUES (${digest}, ${payload}) ON CONFLICT DO NOTHING`
-  const counts = await measure(digest, now)
+  const { counts, labels: visible } = await measure(digest, now)
   console.log(counts)
+  console.log('ratings', { confirmed: counts[2], awaitingRefresh: visible.filter(l => l.rating?.stale).length })
   if (counts.some((v,i) => v < [1500,21,0,1700][i])) throw Error('Insufficient coverage')
   if (previous) {
-    const before = await measure(previous.digest, now)
+    const { counts: before, labels: prior } = await measure(previous.digest, now)
+    assertRatingContinuity(prior, visible)
     if (counts.some((v,i) => v < before[i] * 0.9)) throw Error('Coverage drop')
     for (const shop of old.stores) {
       const current = snapshot.stores.find(s => s.listing === shop.listing)

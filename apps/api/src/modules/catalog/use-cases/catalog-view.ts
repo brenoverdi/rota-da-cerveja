@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AppError } from '../../../middlewares/error.middleware';
-import { readRetailCatalog, retailCatalogRevision, searchText, type RetailLabel, type RetailOffer } from '../../../services/catalog/retail-snapshot';
+import { ratingRefreshWindow, readRetailCatalog, retailCatalogRevision, searchText, type RetailLabel, type RetailOffer } from '../../../services/catalog/retail-snapshot';
 import { readPublicRetailCatalog, readRetailCatalogInputs } from '../../../services/catalog/public-retail-catalog';
 import { cachedRetailSearch } from '../../../services/cache/catalog-cache';
 import { stockLifetime } from '../../../services/catalog/retail-history';
@@ -92,7 +92,7 @@ export async function listRetailLabels(filters: RetailFilters, page?: number, pr
   const scope = inputs.blocks.map(({ kind, targetId }) => kind + ':' + targetId).sort();
   const query = searchText(filters.query).replace(/\s+/g, ' ');
   let deadline = Infinity;
-  return cachedRetailSearch(["offers-v10-reviewed-groups", premium, revision, scope, inputs.corrections, { ...filters, query }, page, cards],
+  return cachedRetailSearch(["offers-v11-dated-ratings", premium, revision, scope, inputs.corrections, { ...filters, query }, page, cards],
     () => buildRetailList(filters, premium, page, cards, inputs, value => { deadline = value; }), () => deadline);
 }
 
@@ -105,8 +105,8 @@ async function buildRetailList(filters: RetailFilters, premium: boolean, page?: 
     for (const label of labels) for (const item of label.presentations) for (const offer of item.offers) {
       earliest = Math.min(earliest, Date.parse(offer.stockObservedAt ?? offer.observedAt ?? collectedAt ?? '') + stockLifetime);
     }
-    for (const { rating } of labels) if (rating?.score) {
-      earliest = Math.min(earliest, (rating.verifiedAt ?? Date.parse(rating.checkedOn)) + 72 * 3600000);
+    for (const { rating } of labels) if (rating?.score && !rating.stale) {
+      earliest = Math.min(earliest, (rating.verifiedAt ?? Date.parse(rating.checkedOn)) + ratingRefreshWindow);
     }
     expires(earliest);
   }
