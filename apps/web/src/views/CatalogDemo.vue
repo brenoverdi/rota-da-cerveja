@@ -37,7 +37,7 @@ const displayedLabels = computed(() => displayedCards.value.map(card => {
 }))
 
 function editionName(item, editions) {
-  const strength = item.abv != null ? abvFormat.format(item.abv) + '% ABV' : 'Teor a confirmar'
+  const strength = item.abv != null ? abvFormat.format(item.abv) + '% ABV' : 'A confirmar'
   const ambiguous = editions.some(other => other.id !== item.id && other.abv === item.abv && other.edition === item.edition)
   return [item.edition, strength, ambiguous && item.volumeMl ? item.volumeMl + ' ml' : null,
     ambiguous ? item.shops[0]?.name : null].filter(Boolean).join(' · ')
@@ -460,15 +460,15 @@ v-if="premium" type="button" class="heart-button" :aria-pressed="savedIds.has(la
                 <p v-if="label.brewery" class="brewer">{{ label.brewery }}</p>
                 <h3>{{ label.name }}</h3>
                 <label v-if="label.editions" class="edition-picker">
-                  {{ label.editions.length }} versões · Escolha a sua
+                  Versão ({{ label.editions.length }} opções)
                   <select :value="label.id" @change="selectedEditions[label.cardId] = $event.target.value">
                     <option v-for="edition in label.editions" :key="edition.id" :value="edition.id">
                       {{ editionName(edition, label.editions) }}
                     </option>
                   </select>
                 </label>
-                <p v-if="label.style || label.abv != null" class="facts">
-                  {{ [label.style, label.abv != null ? abvFormat.format(label.abv) + '% ABV' : null].filter(Boolean).join(' · ') }}
+                <p v-if="label.style || label.abv != null || label.editions" class="facts">
+                  {{ [label.style, label.abv != null ? abvFormat.format(label.abv) + '% ABV' : label.editions ? 'Teor a confirmar' : null].filter(Boolean).join(' · ') }}
                 </p>
                 <UntappdRating v-if="catalogScore(label.rating)" :rating="catalogScore(label.rating)" />
                 <ul class="seller-list" aria-label="Lojas com ofertas">
@@ -544,7 +544,7 @@ v-else class="offer-link" :aria-label="'Ver ofertas de ' + label.name"
 .beer-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .beer-card { min-width:0; display:flex; flex-direction:column; background:#fffef9; border:1px solid var(--line); border-radius:13px; overflow:hidden; }
 .edition-picker { display:grid; gap:5px; font-size:.875rem; font-weight:700; color:#21483b; min-width:0; }
-.edition-picker select { width:100%; min-width:0; max-width:100%; font:inherit; padding:9px 22px 9px 6px; text-overflow:ellipsis; border:1px solid #afc5b7; border-radius:8px; background:#f6f8f2; color:#183e31; }
+.edition-picker select { width:100%; min-width:0; max-width:100%; font:inherit; padding:9px 5px; text-overflow:ellipsis; border:1px solid #afc5b7; border-radius:8px; background:#f6f8f2; color:#183e31; }
 .beer-image { position:relative; display:grid; place-items:center; color:#596354; background:#edeee5; padding:14px; min-height:168px; }
 .beer-image :deep(img) { box-sizing:border-box; width:100%; height:152px; object-fit:contain; mix-blend-mode:multiply; }
 .results-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:9px; }
