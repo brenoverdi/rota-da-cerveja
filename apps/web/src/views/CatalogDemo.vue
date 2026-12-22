@@ -225,7 +225,7 @@ watch([() => route.query.painel, () => premium.value], async ([next, signedIn]) 
 
 onMounted(() => {
   titleBefore = document.title
-  document.title = 'Rota da Cerveja · Compare cervejas artesanais'
+  document.title = 'Rota da Cerveja | Compare preços de cervejas artesanais'
   try {
     const choice = JSON.parse(localStorage.getItem('rota.cookies.v1'))
     if (choice?.preferences && choice.until > Date.now()) {

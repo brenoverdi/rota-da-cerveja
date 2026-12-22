@@ -3,7 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Encontre cervejas artesanais e compare preços e ofertas nas lojas." />
+    <meta name="description" content="Compare preços de cervejas artesanais por rótulo, cervejaria e volume. Confira lojas, estoque e avaliações do Untappd para a mesma edição." />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Rota da Cerveja" />
+    <meta property="og:url" content="https://www.rotadacerveja.beer/" />
+    <meta property="og:title" content="Rota da Cerveja | Compare preços de cervejas artesanais" />
+    <meta property="og:description" content="Encontre o mesmo rótulo em diferentes lojas e compare volume, preço e estoque." />
+    <meta property="og:image" content="https://www.rotadacerveja.beer/rota-degustacao.jpg" />
+    <meta property="og:image:alt" content="Cervejas de diferentes estilos em três copos" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"WebSite","name":"Rota da Cerveja","url":"https://www.rotadacerveja.beer/","inLanguage":"pt-BR"}
+    </script>
     <meta name="theme-color" content="#18382d" />
     <link rel="icon" type="image/png" href="/rota-lupulo.png" />
     <link rel="stylesheet" href="/rota-header.css" />
@@ -12,6 +24,14 @@
   <link rel="stylesheet" href="/rota-policy.css"><script defer src="/rota-policy.js"></script></head>
   <body>
     <div id="app"></div>
+    <!-- A navegação pública continua no HTML enquanto o catálogo carrega após a confirmação de idade. -->
+    <nav class="rota-directory" aria-label="Explorar a Rota">
+      <a href="/cervejas">Cervejas por rótulo</a>
+      <a href="/estilos">Estilos de cerveja</a>
+      <a href="/cervejarias">Cervejarias</a>
+      <a href="/lojas">Lojas</a>
+      <a href="/guias">Guias de compra</a>
+    </nav>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

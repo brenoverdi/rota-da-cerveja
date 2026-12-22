@@ -1,4 +1,7 @@
 html[data-age-check] body > :not(dialog.rota-policy) {display:none!important}
+.rota-directory {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 24px;padding:24px 18px;background:#f6f5ee;color:#18382d;font:600 15px/1.5 system-ui,sans-serif}
+.rota-directory a {display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.25em;text-decoration:underline;color:inherit}
+.rota-directory a:hover {color:#80611f}
 .rota-policy {font: 16px/1.5 system-ui,sans-serif;color:#193e32;box-sizing:border-box}
 .rota-policy a,.rota-policy button {color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .rota-policy p {margin:10px 0 16px}

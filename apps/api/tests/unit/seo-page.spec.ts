@@ -2,6 +2,47 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderPage } from '../../src/modules/seo/views/page';
 import { guidePage, sitemapPaths } from '../../src/modules/seo/use-cases/public-pages';
+import { guides } from '../../src/modules/seo/models/editorial';
+
+it('keeps the catalog discoverable before Vue starts and protects it with the age gate', () => {
+  const home = readFileSync(new URL('../../../web/index.html', import.meta.url), 'utf8');
+  expect(home).toContain('data-age-check');
+  expect(home).toContain('property="og:image"');
+  expect(home).toContain('"@type":"WebSite"');
+  for (const path of ['cervejas', 'estilos', 'cervejarias', 'lojas', 'guias']) {
+    expect(home).toContain('href="/' + path + '"');
+  }
+});
+
+it('publishes the five new guides once and links all articles to their real images and breadcrumbs', () => {
+  const origin = 'https://rota.example';
+  const overview = guidePage()!.body;
+  const paths = sitemapPaths({ labels: [], entries: [], stores: [], styles: [], breweries: [], isFresh: () => false });
+  expect(guides.map(g => g.slug)).toEqual(expect.arrayContaining([
+    'o-que-e-ibu-na-cerveja', 'weiss-e-witbier-diferencas', 'stout-ou-porter',
+    'german-pils-ou-munich-helles', 'como-ler-nota-untappd',
+  ]));
+  for (const guide of guides) {
+    const path = '/guias/' + guide.slug;
+    expect(paths.filter(item => item === path)).toHaveLength(1);
+    expect(overview).toContain('href="' + path + '"');
+    const article = renderPage(guidePage(guide.slug, origin)!, origin);
+    expect(article).toContain('rel="canonical" href="' + origin + path + '"');
+    expect(article).toContain('property="og:type" content="article"');
+    expect(article).not.toContain('property="og:image:alt" content=""');
+    expect(article).toContain('href="/conta"');
+    expect(article).toContain('data-age-check');
+    const data = JSON.parse(article.split('<script type="application/ld+json">')[1].split('</script>')[0]);
+    expect(data['@graph'][0]).toMatchObject({ '@type': 'Article', headline: guide.title,
+      mainEntityOfPage: origin + path, image: [origin + guide.image] });
+    expect(data['@graph'][1].itemListElement.at(-1).item).toBe(origin + path);
+    expect(readFileSync(new URL('../../../web/public' + guide.image, import.meta.url)).length).toBeGreaterThan(0);
+    for (const link of guide.links.filter(l => l.path.startsWith('/guias/'))) {
+      expect(paths).toContain(link.path);
+    }
+  }
+  expect(guidePage('desconhecido')).toBeUndefined();
+});
 
 describe('SEO page metadata', () => {
   it('adds an absolute social preview image only when a canonical origin exists', () => {

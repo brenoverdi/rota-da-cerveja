@@ -20,7 +20,8 @@ app.set('trust proxy', 1)
 app.use(require('helmet')())
 app.use('/api', require('./src/modules/billing/routes').default)
 app.use(async (req, res, next) => {
-  if (/^\/api\/(auth|users)(\/|$)/.test(req.path)) return next()
+  // Guias e regras de rastreamento são estáticos e continuam disponíveis durante a atualização do catálogo.
+  if (/^\/api\/(auth|users)(\/|$)/.test(req.path) || /^\/guias(\/|$)/.test(req.path) || req.path === '/robots.txt') return next()
   await withPreviewRelease(next)
 })
 app.use('/api/admin', require('./src/modules/backoffice/routes').default)

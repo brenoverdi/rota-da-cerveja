@@ -7,7 +7,7 @@ import { escapeHtml, linkList, type EditorialPage } from '../views/page';
 const pageSize = 36;
 const stockWindowMs = 36 * 3_600_000;
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const catalogAction = '<p><a class="action" href="/catalogo">Buscar e comparar no catálogo</a></p>';
+const catalogAction = '<p><a class="action" href="/">Buscar e comparar no catálogo</a></p>';
 const slug = (text: string) => searchText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 const fullName = (label: RetailLabel) => [label.brewery, label.name, label.edition && !label.name.includes(label.edition) ? label.edition : null].filter(Boolean).join(' · ');
 const productPath = (label: RetailLabel) => '/cervejas/' + (slug(fullName(label)) || 'rotulo') + '-' + label.id;
@@ -81,7 +81,8 @@ export function beerDirectory(data: SeoCatalog, page: number): EditorialPage | u
   const next = page >= pages ? '' : '<a href="/cervejas/pagina/' + (page + 1) + '">Próxima</a>';
   return {
     path, title: page === 1 ? 'Cervejas para comparar' : 'Cervejas para comparar — página ' + page,
-    description: 'Encontre cervejas pelo rótulo e pela cervejaria. Veja as apresentações e os preços observados nas lojas.',
+    description: 'Encontre cervejas pelo rótulo e pela cervejaria. Compare embalagens, preços e estoque nas lojas.' +
+      (page > 1 ? ' Página ' + page + ' de ' + pages + '.' : ''),
     body: linkList([{ path: '/estilos', title: 'Explorar por estilo' }, { path: '/cervejarias', title: 'Buscar por cervejaria' },
       { path: '/lojas', title: 'Conhecer as lojas' }, { path: '/guias', title: 'Guias de compra' }]) +
       listLabels(data.entries.slice((page - 1) * pageSize, page * pageSize)) +
@@ -128,7 +129,7 @@ export function productPage(data: SeoCatalog, id: string, origin?: string): Edit
     { '@type': 'ListItem', position: 2 + Number(Boolean(brewery)) + Number(Boolean(style)), name: title, item: origin + path },
   ];
   return {
-    path, title, description: [facts, 'Confira a apresentação e a disponibilidade das ofertas na Rota da Cerveja.'].filter(Boolean).join('. '),
+    path, title, description: [title, facts, 'Compare preços por embalagem e confira a disponibilidade nas lojas.'].filter(Boolean).join('. '),
     body: trail + (visibleOffers || '<p>Sem oferta com estoque recente confirmado para esta ficha.</p>') +
       '<p class="source">Preço e disponibilidade observados na coleta. O valor final e a entrega são confirmados pela loja.</p>' +
       (label.rating?.score != null ? '<p>' +
@@ -160,20 +161,33 @@ export function collections(data: SeoCatalog, kind: 'estilos' | 'lojas' | 'cerve
   };
   const row = rows.find(item => item.path === '/' + kind + '/' + id);
   if (!row) return;
+  // Use os mesmos links nos dois sentidos para que uma nova publicação apareça também na página do estilo.
+  const related = kind === 'estilos' ? guides.filter(guide => guide.links.some(link => link.path === row.path)) : [];
   return {
     path: row.path, title: kind === 'estilos' ? 'Cervejas ' + row.name : 'Cervejas · ' + row.name,
     description: 'description' in row && typeof row.description === 'string'
       ? row.description : 'Veja os rótulos e as ofertas recentes de ' + row.name + ' no catálogo da Rota.',
-    body: listLabels(row.entries) + (kind === 'lojas' && !row.entries.length
+    body: (related.length ? '<nav aria-label="Guias sobre o estilo">' +
+      linkList(related.map(guide => ({ path: '/guias/' + guide.slug, title: guide.title }))) + '</nav>' : '') +
+      listLabels(row.entries) + (kind === 'lojas' && !row.entries.length
       ? '<p>Esta loja tem estoque no catálogo. Alguns preços são exclusivos do Premium.</p>' : '') + catalogAction,
     indexable: row.entries.length >= 2,
   };
 }
 
+const guideImages: Record<string, string> = {
+  '/rota-guias.jpg': 'Caderno de degustação e copos de cerveja sobre a mesa',
+  '/rota-degustacao.jpg': 'Três copos com cervejas de diferentes cores',
+  '/premium-pack.jpg': 'Seleção de cervejas para comparar estilos',
+  '/premium-ratings.jpg': 'Avaliação de rótulos de cerveja',
+  '/rota-comparar.jpg': 'Comparação de embalagens de cerveja',
+  '/rota-cerveja-hero.jpg': 'Copo de cerveja em detalhe',
+};
+
 export function guidePage(id?: string, origin?: string): EditorialPage | undefined {
   if (!id) return {
     path: '/guias', title: 'Guias de compra de cerveja', guide: 'index',
-    description: 'Escolha o rótulo, compare embalagens e descubra quanto ele custa com entrega no seu CEP.',
+    description: 'Entenda os estilos, o amargor e as notas do Untappd. Compare rótulos, embalagens e preços com frete para o seu CEP.',
     image: { path: '/rota-guias.jpg', alt: 'Copos de cerveja artesanal e caderno de degustação sobre a mesa' },
     body: '<ul class="guide-grid">' + guides.map(guide =>
       '<li><a href="/guias/' + escapeHtml(guide.slug) + '"><img src="' + escapeHtml(guide.image) +
@@ -189,7 +203,7 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
   const formattedDate = publishedOn.split('-').reverse().join('/');
   return {
     path, title: guide.title, description: guide.description, guide: 'article',
-    image: { path: guide.image, alt: '' },
+    image: { path: guide.image, alt: guideImages[guide.image] ?? guide.topic },
     body: '<p class="source">Equipe Rota da Cerveja · <time datetime="' + publishedOn + '">' + formattedDate + '</time></p>' +
       '<figure class="guide-figure"><figcaption>' + escapeHtml(guide.summary.title) + '</figcaption><dl>' +
       guide.summary.entries.map(({ term, value }) => '<div><dt>' + escapeHtml(term) + '</dt><dd>' +
@@ -197,9 +211,22 @@ export function guidePage(id?: string, origin?: string): EditorialPage | undefin
       '<div class="guide-reading">' + guide.sections.map(section => '<section><h2>' + escapeHtml(section.title) +
         '</h2><p>' + escapeHtml(section.text) + '</p></section>').join('') + '</div>' +
       '<section class="guide-related" aria-labelledby="guide-related-title"><h2 id="guide-related-title">Continue a consulta</h2>' +
-      linkList(guide.links) + '</section>',
-    structured: origin ? [{ '@type': 'Article', headline: guide.title, description: guide.description,
-      author: { '@type': 'Organization', name: 'Rota da Cerveja' }, datePublished: publishedOn, url: origin + path }] : undefined,
+      linkList(guide.links) + '</section>' +
+      '<aside class="guide-account"><div><h2>Quer acompanhar um rótulo?</h2>' +
+      '<p>Crie sua conta grátis. A lista de desejos e os alertas de loja fazem parte do Premium.</p></div>' +
+      '<a class="action" href="/conta">Conhecer minha conta</a></aside>',
+    structured: origin ? [
+      { '@type': 'Article', headline: guide.title, description: guide.description, inLanguage: 'pt-BR',
+        image: [origin + guide.image], mainEntityOfPage: origin + path, articleSection: guide.topic,
+        author: { '@type': 'Organization', name: 'Equipe Rota da Cerveja', url: origin + '/guias' },
+        publisher: { '@type': 'Organization', name: 'Rota da Cerveja', url: origin + '/' },
+        datePublished: publishedOn, url: origin + path },
+      { '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Início', item: origin + '/' },
+        { '@type': 'ListItem', position: 2, name: 'Guias', item: origin + '/guias' },
+        { '@type': 'ListItem', position: 3, name: guide.title, item: origin + path },
+      ] },
+    ] : undefined,
   };
 }
 
