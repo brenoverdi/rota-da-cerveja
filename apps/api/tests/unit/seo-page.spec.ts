@@ -66,6 +66,19 @@ describe('respostas públicas sobre preços por edição', () => {
     expect(style()).not.toContain('mediana');
   });
 
+  it('exibe links curtos do Untappd apenas para o ID confirmado', () => {
+    const label = beer('c', 25);
+    label.rating = { beerId: 7, score: 3.8, source: 'https://untappd.com/beer/7', count: 125,
+      checkedOn: '2026-12-15', stale: false, statusUntappd: 'confirmada' };
+    const body = () => productPage(catalog(label), 'c', origin)!.body;
+    expect(body()).toContain('href="https://untappd.com/beer/7"');
+    for (const source of ['https://untappd.com/beer/8', 'https://untappd.com/b/rubi/8',
+      'https://untappd.com/beer/7?other=8', 'https://other.example/beer/7']) {
+      label.rating.source = source;
+      expect(body()).not.toContain('Nota do');
+    }
+  });
+
   it('identifica uma nota histórica com data e fonte, sem usá-la em dados estruturados', () => {
     const label = beer('c', 25);
     label.rating = { beerId: 7, score: 3.8, source: 'https://untappd.com/b/rubi/7', count: 125,

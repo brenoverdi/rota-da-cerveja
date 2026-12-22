@@ -110,7 +110,10 @@ function stylePrice(name: string, entries: Entry[]) {
 
 function ratingLine(rating: RetailLabel['rating']) {
   if (!rating || !rating.score || rating.needsReview || rating.statusUntappd === 'revisao') return '';
-  const link = untappdRatingSource(rating.source);
+  const short = /^https:\/\/(?:www\.)?untappd\.com\/beer\/([1-9]\d{0,14})\/?$/.exec(rating.source);
+  const link = short
+    ? { beerId: Number(short[1]), source: 'https://untappd.com/beer/' + short[1] }
+    : untappdRatingSource(rating.source);
   const date = rating.checkedOn?.slice(0, 10) ?? '';
   if (!link || link.beerId !== rating.beerId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))) return '';
   return '<p>' + (rating.stale ? 'Nota histórica do' : 'Nota do') + ' <a href="' + escapeHtml(link.source) +
